@@ -5,7 +5,7 @@ const sharp = require(process.env.SHARP_PATH || "sharp");
 
 const ROOT = path.resolve(__dirname, "..");
 const ASSETS = path.join(ROOT, "assets");
-const EP_DIR = path.join(ASSETS, "episodes");
+const EP_DIR = path.join(ASSETS, "sample-episodes");
 const ICON_DIR = path.join(ASSETS, "icons");
 fs.mkdirSync(EP_DIR, { recursive: true });
 fs.mkdirSync(ICON_DIR, { recursive: true });

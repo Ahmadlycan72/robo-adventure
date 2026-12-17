@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
-"""Seed content for «ماجراجویی روبو و هوش مصنوعی» (20 episodes).
-Dumps the public data/episodes.json consumed by the web app and Android WebView.
+"""TEST/DESIGN DATA ONLY for «ماجراجویی روبو و هوش مصنوعی» (20 sample episodes).
+
+این متن‌ها فقط دادهٔ آزمایشی طراحی هستند و اپ هرگز آن‌ها را نمایش نمی‌دهد.
+دادهٔ واقعی اپ در data/episodes.json قرار می‌گیرد و فقط از پست‌های واقعی مجموعهٔ
+«ماجراجویی روبو» در کانال تلگرام @ai_training_iran همگام‌سازی می‌شود.
 """
 import json
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "data", "episodes.json")
+OUT = os.path.join(ROOT, "data", "episodes.test.json")
 
 def ep(number, title, summary, minutes, image_alt, intro, sections, did_you_know, l1, l2):
     def ch(level, label, data):
@@ -24,7 +27,7 @@ def ep(number, title, summary, minutes, image_alt, intro, sections, did_you_know
         "title": title,
         "summary": summary,
         "minutes": minutes,
-        "image": "assets/episodes/ep%02d.webp" % number,
+        "image": "assets/sample-episodes/ep%02d.webp" % number,
         "imageAlt": image_alt,
         "intro": intro,
         "sections": [{"heading": h, "text": t} for h, t in sections],
@@ -478,10 +481,14 @@ EPISODES = [
     ),
 ]
 
+for _sample_ep in EPISODES:
+    _sample_ep["sample"] = True
+
 DATA = {
     "version": 1,
     "updatedAt": "2026-12-17T18:00:00Z",
-    "source": "seed",
+    "source": "design-test-only",
+    "sample": True,
     "series": {
         "appName": "ماجراجویی روبو",
         "title": "ماجراجویی روبو و هوش مصنوعی",

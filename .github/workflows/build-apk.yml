@@ -1,12 +1,16 @@
 name: Build Android APK
 
+# این گردش‌کار فقط دستی اجرا می‌شود.
+# برای انتشار در Releases باید Secretهای کیستور در مخزن ذخیره شده باشند و
+# گزینهٔ publish_release هنگام اجرا فعال شود (فقط بعد از تست روی گوشی و تأیید نهایی).
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'android/**'
-      - '.github/workflows/build-apk.yml'
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "انتشار APK در GitHub Releases (فقط بعد از تست روی گوشی و تأیید نهایی)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -32,7 +36,7 @@ jobs:
         run: |
           set -e
           if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::KEYSTORE_BASE64 secret is missing. Keystore must be stored in repository secrets, not in git."
+            echo "::error::KEYSTORE_BASE64 secret is missing. Keystore secrets are not stored in this repository yet; add them only when you are ready to build in CI."
             exit 1
           fi
           mkdir -p keystore
@@ -72,6 +76,7 @@ jobs:
             RoboAdventure.apk.sha256
 
       - name: Publish GitHub Release
+        if: ${{ inputs.publish_release == true }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

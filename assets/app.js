@@ -142,6 +142,16 @@
     return index >= 0 && index < state.episodes.length - 1 ? state.episodes[index + 1] : null;
   }
 
+  function getPlannedTotal() {
+    const planned = Number(state.series && state.series.totalEpisodes);
+    return planned > 0 ? planned : state.episodes.length || 20;
+  }
+
+  function episodeImages(episode) {
+    if (Array.isArray(episode.images) && episode.images.length) return episode.images.filter(Boolean);
+    return episode.image ? [episode.image] : [];
+  }
+
   function showToast(message) {
     if (!toastEl) return;
     toastEl.textContent = message;
@@ -178,13 +188,16 @@
       state.offline.add(episode.id);
       writeJSON(KEYS.offline, [...state.offline]);
     }
+    const images = episodeImages(episode);
     try {
       if ("caches" in window) {
         const cache = await caches.open(CONTENT_CACHE);
-        const imageUrl = new URL(episode.image, location.href).href;
-        const cached = await cache.match(imageUrl);
-        if (!cached) {
-          await cache.add(imageUrl);
+        for (const image of images) {
+          const imageUrl = new URL(image, location.href).href;
+          const cached = await cache.match(imageUrl);
+          if (!cached) {
+            await cache.add(imageUrl);
+          }
         }
       }
     } catch (error) {
@@ -202,14 +215,14 @@
       const response = await fetch(DATA_URL, { cache: "no-store" });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const json = await response.json();
-      if (!json || !Array.isArray(json.episodes) || !json.episodes.length) {
+      if (!json || !Array.isArray(json.episodes)) {
         throw new Error("دادهٔ نامعتبر");
       }
       data = json;
       writeJSON(KEYS.data, json);
     } catch (error) {
       const cached = readJSON(KEYS.data, null);
-      if (cached && Array.isArray(cached.episodes) && cached.episodes.length) {
+      if (cached && Array.isArray(cached.episodes)) {
         data = cached;
       } else {
         throw error;
@@ -276,21 +289,68 @@
 
   function renderHome() {
     const episodes = state.episodes;
-    const total = episodes.length;
+    const available = episodes.length;
+    const total = getPlannedTotal();
     const readCount = episodes.filter((episode) => state.read.has(episode.id)).length;
-    const percent = total ? Math.round((readCount / total) * 100) : 0;
+    const percent = total ? Math.min(100, Math.round((readCount / total) * 100)) : 0;
     const nextEpisode = episodes.find((episode) => !state.read.has(episode.id)) || null;
+    const allAvailableRead = available > 0 && readCount === available;
+    const fullyComplete = allAvailableRead && available >= total;
     const startHref = nextEpisode ? `#/episode/${nextEpisode.id}` : "#/episodes";
-    const startLabel = readCount === 0 ? "شروع ماجراجویی" : nextEpisode ? "ادامهٔ ماجراجویی" : "مرور دوبارهٔ قسمت‌ها";
+    const startLabel =
+      available === 0
+        ? "مشاهدهٔ وضعیت قسمت‌ها"
+        : readCount === 0
+          ? "شروع ماجراجویی"
+          : nextEpisode
+            ? "ادامهٔ ماجراجویی"
+            : "مرور دوبارهٔ قسمت‌ها";
     const series = state.series;
-    const dots = episodes
-      .map(
-        (episode) =>
-          `<span class="${state.read.has(episode.id) ? "is-read" : ""}" title="قسمت ${toFa(episode.number)}"></span>`
-      )
-      .join("");
+    const dots = Array.from({ length: total }, (_, index) => {
+      const number = index + 1;
+      const episode = episodes.find((item) => Number(item.number) === number);
+      const isRead = episode && state.read.has(episode.id);
+      return `<span class="${isRead ? "is-read" : ""}" title="قسمت ${toFa(number)}"></span>`;
+    }).join("");
 
-    const preview = episodes.slice(0, 4).map(epCardHTML).join("");
+    let progressSub;
+    if (available === 0) {
+      progressSub = "هنوز قسمتی از کانال منتشر نشده است.";
+    } else if (fullyComplete) {
+      progressSub = `${toFa(readCount)} از ${toFa(total)} قسمت را خوانده‌ای؛ آفرین، همهٔ ماجراجویی را تمام کردی! 🎉`;
+    } else if (allAvailableRead) {
+      progressSub = `${toFa(readCount)} از ${toFa(total)} قسمت را خوانده‌ای؛ همهٔ قسمت‌های منتشرشده را تمام کردی. قسمت‌های بعدی به‌زودی اضافه می‌شوند.`;
+    } else {
+      progressSub = `${toFa(readCount)} از ${toFa(total)} قسمت را خوانده‌ای.`;
+    }
+
+    let sideHTML;
+    if (available === 0) {
+      sideHTML = `<span class="progress-card__next-label">به‌زودی</span>
+        <span class="progress-card__next-title">اولین قسمت‌های واقعی مجموعه از کانال اضافه می‌شوند.</span>`;
+    } else if (nextEpisode) {
+      sideHTML = `<span class="progress-card__next-label">قسمت بعدی برای تو</span>
+        <span class="progress-card__next-title">${esc(nextEpisode.title)}</span>
+        <a class="btn btn--gold btn--sm" href="#/episode/${nextEpisode.id}">بریم به این قسمت ${ICONS.arrow}</a>`;
+    } else if (fullyComplete) {
+      sideHTML = `<span class="progress-card__next-label">ماجراجویی کامل شد</span>
+        <span class="progress-card__next-title">همهٔ ${toFa(total)} قسمت را خوانده‌ای!</span>
+        <a class="btn btn--gold btn--sm" href="#/episodes">مرور قسمت‌ها</a>`;
+    } else {
+      sideHTML = `<span class="progress-card__next-label">قسمت‌های بعدی</span>
+        <span class="progress-card__next-title">همهٔ قسمت‌های منتشرشده را خوانده‌ای؛ قسمت‌های بعدی به‌زودی اضافه می‌شوند.</span>
+        <a class="btn btn--gold btn--sm" href="#/episodes">مرور قسمت‌ها</a>`;
+    }
+
+    const preview = available
+      ? episodes.slice(0, 4).map(epCardHTML).join("")
+      : `<div class="empty-state">هنوز قسمتی از مجموعهٔ «ماجراجویی روبو و هوش مصنوعی» از کانال منتشر نشده است. به‌محض انتشار، قسمت‌های واقعی همراه با متن و تصویر خودشان همین‌جا نمایش داده می‌شوند.</div>`;
+    const previewSub =
+      available === 0
+        ? "در انتظار انتشار قسمت‌های واقعی از کانال"
+        : available >= 4
+          ? "چهار قسمت اول ماجراجویی روبو"
+          : "قسمت‌های منتشرشدهٔ ماجراجویی روبو";
 
     return `
       <div class="page page--home">
@@ -319,27 +379,19 @@
               <h2 class="progress-card__title">پیشرفت تو در ماجراجویی</h2>
               <span class="progress-card__percent">${toFa(percent)}٪</span>
             </div>
-            <p class="progress-card__sub">${toFa(readCount)} از ${toFa(total)} قسمت را خوانده‌ای${readCount === total ? "؛ آفرین، همهٔ ماجراجویی را تمام کردی! 🎉" : "."}</p>
+            <p class="progress-card__sub">${progressSub}</p>
             <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${readCount}" aria-label="پیشرفت مطالعه"><i style="width:${percent}%"></i></div>
             <div class="progress-dots" aria-hidden="true">${dots}</div>
           </div>
           <div class="progress-card__side">
-            ${
-              nextEpisode
-                ? `<span class="progress-card__next-label">قسمت بعدی برای تو</span>
-                   <span class="progress-card__next-title">قسمت ${toFa(nextEpisode.number)} — ${esc(nextEpisode.title)}</span>
-                   <a class="btn btn--gold btn--sm" href="#/episode/${nextEpisode.id}">بریم به این قسمت ${ICONS.arrow}</a>`
-                : `<span class="progress-card__next-label">ماجراجویی کامل شد</span>
-                   <span class="progress-card__next-title">همهٔ ${toFa(total)} قسمت را خوانده‌ای!</span>
-                   <a class="btn btn--gold btn--sm" href="#/episodes">مرور قسمت‌ها</a>`
-            }
+            ${sideHTML}
           </div>
         </section>
 
         <section class="features" aria-label="امکانات برنامه">
           <div class="feature">
             <span class="feature__icon">${ICONS.book}</span>
-            <div><h3 class="feature__title">داستان و آموزش</h3><p class="feature__text">۲۰ قسمت کوتاه دربارهٔ هوش مصنوعی</p></div>
+            <div><h3 class="feature__title">داستان و آموزش</h3><p class="feature__text">${toFa(total)} قسمت کوتاه دربارهٔ هوش مصنوعی</p></div>
           </div>
           <div class="feature">
             <span class="feature__icon">${ICONS.challenge}</span>
@@ -359,9 +411,9 @@
           <div class="section__head">
             <div>
               <h2 class="section__title">از اینجا شروع کن</h2>
-              <p class="section__sub">چهار قسمت اول ماجراجویی روبو</p>
+              <p class="section__sub">${previewSub}</p>
             </div>
-            <a class="section__link" href="#/episodes">دیدن همهٔ ${toFa(total)} قسمت ${ICONS.arrow}</a>
+            <a class="section__link" href="#/episodes">دیدن همهٔ قسمت‌ها ${ICONS.arrow}</a>
           </div>
           <div class="ep-grid">${preview}</div>
         </section>
@@ -370,18 +422,19 @@
 
   function epCardHTML(episode) {
     const isRead = state.read.has(episode.id);
+    const cover = episodeImages(episode)[0] || "";
     return `
       <a class="ep-card" href="#/episode/${episode.id}">
         <span class="ep-card__cover">
-          <img class="ep-card__img" src="${esc(episode.image)}" alt="${esc(episode.imageAlt || episode.title)}" loading="lazy" width="640" height="400" />
+          ${cover ? `<img class="ep-card__img" src="${esc(cover)}" alt="${esc(episode.imageAlt || episode.title)}" loading="lazy" width="640" height="400" />` : ""}
           <span class="ep-card__num">قسمت ${toFa(episode.number)}</span>
           ${isRead ? `<span class="ep-card__read" title="خوانده‌شده">${ICONS.check}</span>` : ""}
         </span>
         <span class="ep-card__body">
           <strong class="ep-card__title">${esc(episode.title)}</strong>
-          <span class="ep-card__summary">${esc(episode.summary)}</span>
+          ${episode.summary ? `<span class="ep-card__summary">${esc(episode.summary)}</span>` : ""}
           <span class="ep-card__meta">
-            <span>${ICONS.clock} ${toFa(episode.minutes)} دقیقه</span>
+            <span>${ICONS.clock} ${toFa(episode.minutes || 4)} دقیقه</span>
             <span>${isRead ? "خوانده‌شده" : "بخوان"}</span>
           </span>
         </span>
@@ -392,18 +445,24 @@
 
   function renderEpisodes() {
     const episodes = state.episodes;
-    const total = episodes.length;
+    const available = episodes.length;
+    const total = getPlannedTotal();
     const readCount = episodes.filter((episode) => state.read.has(episode.id)).length;
-    const percent = total ? Math.round((readCount / total) * 100) : 0;
+    const percent = total ? Math.min(100, Math.round((readCount / total) * 100)) : 0;
     const filtered = episodes.filter((episode) => {
       if (state.filter === "read") return state.read.has(episode.id);
       if (state.filter === "unread") return !state.read.has(episode.id);
       return true;
     });
 
-    const listHTML = filtered.length
-      ? filtered.map(epRowHTML).join("")
-      : `<div class="empty-state">${state.filter === "read" ? "هنوز هیچ قسمتی را نخوانده‌ای. از قسمت اول شروع کن!" : "همهٔ قسمت‌ها را خوانده‌ای! 🎉"}</div>`;
+    let listHTML;
+    if (available === 0) {
+      listHTML = `<div class="empty-state">هنوز هیچ قسمتی از مجموعهٔ روبو از کانال منتشر نشده است. به‌محض انتشار، قسمت‌های واقعی با متن و تصویر خودشان همین‌جا نمایش داده می‌شوند.</div>`;
+    } else if (filtered.length) {
+      listHTML = filtered.map(epRowHTML).join("");
+    } else {
+      listHTML = `<div class="empty-state">${state.filter === "read" ? "هنوز هیچ قسمتی را نخوانده‌ای. از قسمت اول شروع کن!" : "همهٔ قسمت‌ها را خوانده‌ای! 🎉"}</div>`;
+    }
 
     const filters = [
       { id: "all", label: "همه" },
@@ -422,14 +481,14 @@
           <div>
             <p class="eyebrow">${ICONS.book} کتابخانهٔ ماجراجویی</p>
             <h1>همهٔ قسمت‌ها</h1>
-            <p>قسمت‌ها به ترتیب شماره چیده شده‌اند. هر قسمت یک متن آموزشی، یک تصویر و یک چالش دو سطحی دارد.</p>
+            <p>قسمت‌ها به ترتیب شماره چیده شده‌اند و متن و تصویر آن‌ها همان محتوای منتشرشده در کانال است.</p>
           </div>
           <div class="mini-progress" aria-label="پیشرفت مطالعه">
             <div class="mini-progress__row"><span>${toFa(readCount)} از ${toFa(total)} قسمت</span><span>${toFa(percent)}٪</span></div>
             <div class="progress-bar"><i style="width:${percent}%"></i></div>
           </div>
         </div>
-        <div class="filters" role="group" aria-label="فیلتر قسمت‌ها">${filters}</div>
+        ${available ? `<div class="filters" role="group" aria-label="فیلتر قسمت‌ها">${filters}</div>` : ""}
         <div class="ep-list">${listHTML}</div>
       </div>`;
   }
@@ -437,17 +496,18 @@
   function epRowHTML(episode) {
     const isRead = state.read.has(episode.id);
     const isOffline = state.offline.has(episode.id);
+    const cover = episodeImages(episode)[0] || "";
     return `
       <a class="ep-row ${isRead ? "is-read" : ""}" href="#/episode/${episode.id}">
         <span class="ep-row__thumb">
-          <img src="${esc(episode.image)}" alt="" loading="lazy" width="256" height="168" />
+          ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" width="256" height="168" />` : ""}
           <span class="ep-row__num">${toFa(episode.number)}</span>
         </span>
         <span class="ep-row__body">
           <strong class="ep-row__title">${esc(episode.title)}</strong>
-          <span class="ep-row__summary">${esc(episode.summary)}</span>
+          ${episode.summary ? `<span class="ep-row__summary">${esc(episode.summary)}</span>` : ""}
           <span class="ep-row__meta">
-            <span class="status-pill">${ICONS.clock} ${toFa(episode.minutes)} دقیقه</span>
+            <span class="status-pill">${ICONS.clock} ${toFa(episode.minutes || 4)} دقیقه</span>
             ${isRead ? `<span class="status-pill status-pill--read">${ICONS.check} خوانده‌ای</span>` : `<span class="status-pill status-pill--new">قسمت ${toFa(episode.number)}</span>`}
             ${isOffline ? `<span class="status-pill status-pill--offline">${ICONS.download} ذخیره برای آفلاین</span>` : ""}
           </span>
@@ -461,10 +521,12 @@
   function challengeHTML(episode) {
     const challenge = episode.challenge || {};
     const keys = ["level1", "level2"];
+    const hasLevel = keys.some((key) => challenge[key] && challenge[key].prompt);
+    if (!hasLevel) return "";
     const tabs = keys
       .map((key) => {
         const level = challenge[key];
-        if (!level) return "";
+        if (!level || !level.prompt) return "";
         const active = String(state.level) === String(level.level);
         return `
           <button class="level-tab ${active ? "is-active" : ""}" type="button" role="tab" aria-selected="${active}" data-level-tab="${level.level}" aria-controls="level-panel-${level.level}">
@@ -477,7 +539,7 @@
     const panels = keys
       .map((key) => {
         const level = challenge[key];
-        if (!level) return "";
+        if (!level || !level.prompt) return "";
         const active = String(state.level) === String(level.level);
         return `
           <div class="level-panel ${active ? "is-active" : ""}" id="level-panel-${level.level}" role="tabpanel" data-level-panel="${level.level}">
@@ -510,12 +572,17 @@
   function readAreaHTML(episode) {
     if (state.read.has(episode.id)) {
       const next = getNextEpisode(episode);
+      const total = getPlannedTotal();
+      const ending =
+        state.episodes.length < total
+          ? "همهٔ قسمت‌های منتشرشده را خوانده‌ای؛ منتظر قسمت‌های بعدی باش!"
+          : "به پایان ماجراجویی رسیدی!";
       return `
         <div class="read-box">
           <span class="read-box__icon">${ICONS.check}</span>
           <div class="read-box__body">
             <p class="read-box__title">آفرین! این قسمت را خواندی.</p>
-            <p class="read-box__text">محتوای این قسمت برای مطالعهٔ آفلاین ذخیره شد. ${next ? "حالا می‌توانی بروی سراغ قسمت بعدی." : "به پایان ماجراجویی رسیدی!"}</p>
+            <p class="read-box__text">محتوای این قسمت برای مطالعهٔ آفلاین ذخیره شد. ${next ? "حالا می‌توانی بروی سراغ قسمت بعدی." : ending}</p>
           </div>
           ${
             next
@@ -528,11 +595,19 @@
   }
 
   function renderEpisode(episode) {
-    const total = state.episodes.length;
+    const total = getPlannedTotal();
     const isRead = state.read.has(episode.id);
     const isOffline = state.offline.has(episode.id);
     const prev = getPrevEpisode(episode);
     const next = getNextEpisode(episode);
+    const images = episodeImages(episode);
+    const heroImage = images[0] || "";
+    const extraImages = images.slice(1);
+    const hasChallenge = !!(
+      episode.challenge &&
+      ((episode.challenge.level1 && episode.challenge.level1.prompt) ||
+        (episode.challenge.level2 && episode.challenge.level2.prompt))
+    );
 
     const sections = (episode.sections || [])
       .map(
@@ -540,19 +615,30 @@
           `<section class="ep-section">${section.heading ? `<h2>${esc(section.heading)}</h2>` : ""}<p>${esc(section.text)}</p></section>`
       )
       .join("");
+    const bodyHTML = episode.bodyText
+      ? `<div class="ep-raw">${esc(episode.bodyText)}</div>`
+      : sections;
+    const galleryHTML = extraImages.length
+      ? `<div class="ep-gallery">${extraImages
+          .map(
+            (src) =>
+              `<figure class="ep-figure"><img src="${esc(src)}" alt="${esc(episode.imageAlt || episode.title)}" loading="lazy" /></figure>`
+          )
+          .join("")}</div>`
+      : "";
 
     const prevHTML = prev
       ? `<a class="ep-nav__link" href="#/episode/${prev.id}">${ICONS.arrow}<span><span class="ep-nav__label">قسمت قبلی</span><span class="ep-nav__title">${esc(prev.title)}</span></span></a>`
       : `<span class="ep-nav__link ep-nav__link--disabled"><span><span class="ep-nav__label">قسمت قبلی</span><span class="ep-nav__title">قسمت اول هستی!</span></span></span>`;
     const nextHTML = next
       ? `<a class="ep-nav__link ep-nav__link--next" href="#/episode/${next.id}"><span><span class="ep-nav__label">قسمت بعدی</span><span class="ep-nav__title">${esc(next.title)}</span></span>${ICONS.arrow}</a>`
-      : `<span class="ep-nav__link ep-nav__link--next ep-nav__link--disabled"><span><span class="ep-nav__label">قسمت بعدی</span><span class="ep-nav__title">آخرین قسمت بود!</span></span></span>`;
+      : `<span class="ep-nav__link ep-nav__link--next ep-nav__link--disabled"><span><span class="ep-nav__label">قسمت بعدی</span><span class="ep-nav__title">آخرین قسمت منتشرشده بود!</span></span></span>`;
 
     return `
       <div class="page episode">
         <a class="ep-back" href="#/episodes">${ICONS.arrow} همهٔ قسمت‌ها</a>
         <div class="ep-hero">
-          <img class="ep-hero__img" src="${esc(episode.image)}" alt="${esc(episode.imageAlt || episode.title)}" width="1280" height="800" />
+          ${heroImage ? `<img class="ep-hero__img" src="${esc(heroImage)}" alt="${esc(episode.imageAlt || episode.title)}" width="1280" height="800" />` : ""}
           <div class="ep-hero__overlay"></div>
           <div class="ep-hero__badges">
             <span class="ep-hero__badge">${ICONS.spark} قسمت ${toFa(episode.number)} از ${toFa(total)}</span>
@@ -562,14 +648,15 @@
         <article class="ep-article">
           <span class="ep-kicker">${ICONS.spark} ماجراجویی روبو و هوش مصنوعی</span>
           <h1 class="ep-title">${esc(episode.title)}</h1>
-          <p class="ep-lead">${esc(episode.summary)}</p>
+          ${episode.summary && !episode.bodyText ? `<p class="ep-lead">${esc(episode.summary)}</p>` : ""}
           <div class="ep-meta">
-            <span class="status-pill">${ICONS.clock} ${toFa(episode.minutes)} دقیقه مطالعه</span>
-            <span class="status-pill">${ICONS.challenge} چالش دو سطحی</span>
+            <span class="status-pill">${ICONS.clock} ${toFa(episode.minutes || 4)} دقیقه مطالعه</span>
+            ${hasChallenge ? `<span class="status-pill">${ICONS.challenge} چالش دو سطحی</span>` : ""}
             <span class="status-pill status-pill--offline" data-offline-badge ${isOffline ? "" : "hidden"}>${ICONS.download} ذخیره برای آفلاین</span>
           </div>
-          <p class="ep-intro">${esc(episode.intro)}</p>
-          ${sections}
+          ${episode.intro ? `<p class="ep-intro">${esc(episode.intro)}</p>` : ""}
+          ${bodyHTML}
+          ${galleryHTML}
           ${
             episode.didYouKnow
               ? `<div class="fact"><span class="fact__icon">${ICONS.bulb}</span><div><p class="fact__title">نکتهٔ باحال</p><p class="fact__text">${esc(episode.didYouKnow)}</p></div></div>`
@@ -628,7 +715,8 @@
         </div>`;
     }
 
-    const total = state.episodes.length;
+    const total = getPlannedTotal();
+    const available = state.episodes.length;
     const readCount = state.episodes.filter((episode) => state.read.has(episode.id)).length;
     const offlineCount = state.episodes.filter((episode) => state.offline.has(episode.id)).length;
     let version = APP_VERSION;
@@ -677,7 +765,7 @@
 
           <section class="panel">
             <h2 class="panel__title">${ICONS.chart} پیشرفت مطالعه</h2>
-            <p class="panel__text">${toFa(readCount)} از ${toFa(total)} قسمت خوانده شده است.</p>
+            <p class="panel__text">${toFa(readCount)} از ${toFa(total)} قسمت خوانده شده است.${available < total ? ` (${toFa(available)} قسمت تاکنون از کانال منتشر شده)` : ""}</p>
             <div class="panel-actions">
               <button class="btn btn--danger btn--sm" type="button" data-reset-progress>بازنشانی پیشرفت</button>
             </div>
