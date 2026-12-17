@@ -2595,3 +2595,66 @@ button {
     scroll-behavior: auto !important;
   }
 }
+
+
+/* Chapter 1 access model (assets/access.js) */
+.access-card {
+  margin: 1.25rem 0;
+  padding: 1.25rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, var(--card-2), var(--card));
+  box-shadow: var(--shadow-soft);
+}
+.access-card__eyebrow {
+  margin: 0 0 0.25rem;
+  color: var(--gold);
+  font-weight: 700;
+}
+.access-card__title {
+  margin: 0 0 0.5rem;
+  color: var(--text);
+}
+.access-card__text {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+  line-height: 1.9;
+}
+.access-card__soon {
+  display: inline-block;
+  margin: 0;
+  padding: 0.35rem 0.8rem;
+  border: 1px dashed var(--gold-2);
+  border-radius: 999px;
+  color: var(--gold);
+  font-weight: 700;
+}
+.access-badge {
+  display: inline-block;
+  margin-inline-start: 0.5rem;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.85em;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.access-badge--free {
+  background: rgba(62, 224, 143, 0.16);
+  color: var(--ok);
+}
+.access-badge--locked {
+  background: rgba(255, 209, 92, 0.16);
+  color: var(--gold);
+}
+.ep-card.is-locked,
+.ep-row.is-locked,
+a.is-locked {
+  cursor: not-allowed;
+  opacity: 0.78;
+}
+.access-lock-note {
+  display: block;
+  margin-top: 0.5rem;
+  color: var(--gold);
+  line-height: 1.8;
+}
