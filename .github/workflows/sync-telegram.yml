@@ -1,0 +1,40 @@
+name: Sync Telegram episodes
+
+on:
+  schedule:
+    # ۱۱:۱۵ و ۱۸:۱۵ به وقت تهران (UTC+3:30) — کمی بعد از ساعت انتشار در کانال
+    - cron: '45 7,14 * * *'
+    # یک اجرای اضافه برای اطمینان از دریافت پست‌های با تأخیر
+    - cron: '45 17 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Sync episodes from @ai_training_iran
+        run: python scripts/sync_telegram.py
+
+      - name: Commit updated episodes
+        run: |
+          set -e
+          if git diff --quiet -- data/episodes.json assets/episodes; then
+            echo "No episode changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/episodes.json assets/episodes
+          git commit -m "Sync Telegram episodes"
+          git push

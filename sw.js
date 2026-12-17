@@ -1,0 +1,138 @@
+/* ============================================================
+   ماجراجویی روبو — Service Worker
+   پوستهٔ برنامه و محتوای خوانده‌شده را برای مطالعهٔ آفلاین نگه می‌دارد.
+   ============================================================ */
+
+const SHELL_CACHE = "robo-shell-v2";
+const CONTENT_CACHE = "robo-content-v1";
+
+const SHELL = [
+  "./",
+  "./index.html",
+  "./assets/styles.css?v=2",
+  "./assets/app.js?v=2",
+  "./assets/fonts/Vazirmatn.woff2",
+  "./assets/robo-hero.webp",
+  "./assets/robo-mark.webp",
+  "./assets/robo-mascot.webp",
+  "./assets/icons/icon-192.png",
+  "./assets/icons/icon-512.png",
+  "./manifest.webmanifest",
+  "./data/episodes.json",
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(SHELL_CACHE)
+      .then((cache) => cache.addAll(SHELL))
+      .then(() => self.skipWaiting())
+      .catch(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== SHELL_CACHE && key !== CONTENT_CACHE)
+            .map((key) => caches.delete(key))
+        )
+      )
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  /* صفحه‌ها: اول شبکه، بعد کش */
+  if (request.mode === "navigate") {
+    event.respondWith(
+      (async () => {
+        try {
+          const response = await fetch(request);
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(SHELL_CACHE).then((cache) => cache.put("./index.html", copy)).catch(() => {});
+            return response;
+          }
+        } catch (error) {
+          /* آفلاین یا خطای شبکه */
+        }
+        const cache = await caches.open(SHELL_CACHE);
+        const cached = (await cache.match("./index.html")) || (await cache.match("./"));
+        return cached || Response.error();
+      })()
+    );
+    return;
+  }
+
+  /* فایل دادهٔ قسمت‌ها: اول شبکه (تازه)، بعد کش */
+  if (url.pathname.endsWith("/data/episodes.json")) {
+    event.respondWith(
+      (async () => {
+        try {
+          const response = await fetch(new Request(request.url, { cache: "no-store" }));
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(SHELL_CACHE).then((cache) => cache.put("./data/episodes.json", copy)).catch(() => {});
+            return response;
+          }
+        } catch (error) {
+          /* آفلاین یا خطای شبکه */
+        }
+        const cache = await caches.open(SHELL_CACHE);
+        const cached =
+          (await cache.match(request, { ignoreSearch: true })) ||
+          (await cache.match("./data/episodes.json"));
+        return cached || Response.error();
+      })()
+    );
+    return;
+  }
+
+  /* تصویر قسمت‌ها: اول کش محتوا، بعد شبکه و ذخیره در کش محتوا */
+  if (url.pathname.indexOf("/assets/episodes/") !== -1) {
+    event.respondWith(
+      caches.open(CONTENT_CACHE).then(async (cache) => {
+        const cached = await cache.match(request, { ignoreSearch: true });
+        if (cached) return cached;
+        try {
+          const response = await fetch(request);
+          if (response && response.ok) {
+            cache.put(request, response.clone()).catch(() => {});
+          }
+          return response;
+        } catch (error) {
+          return cached || Response.error();
+        }
+      })
+    );
+    return;
+  }
+
+  /* بقیهٔ فایل‌های پوسته: اول کش، بعد شبکه */
+  event.respondWith(
+    caches.open(SHELL_CACHE).then(async (cache) => {
+      const cached = await cache.match(request, { ignoreSearch: true });
+      if (cached) return cached;
+      try {
+        const response = await fetch(request);
+        if (response && response.ok) {
+          cache.put(request, response.clone()).catch(() => {});
+        }
+        return response;
+      } catch (error) {
+        return Response.error();
+      }
+    })
+  );
+});

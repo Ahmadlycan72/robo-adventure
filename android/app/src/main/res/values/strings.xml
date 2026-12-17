@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ماجراجویی روبو</string>
+    <string name="start_url" translatable="false">https://ahmadlycan72.github.io/robo-adventure/</string>
+    <string name="allowed_host" translatable="false">ahmadlycan72.github.io</string>
+    <string name="allowed_path" translatable="false">/robo-adventure</string>
+</resources>

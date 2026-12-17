@@ -1,0 +1,943 @@
+/* ============================================================
+   ماجراجویی روبو — منطق برنامه
+   بدون تبلیغ، بدون ردیابی، بدون لینک بیرونی
+   ============================================================ */
+
+(function () {
+  "use strict";
+
+  const APP_VERSION = "1.0.0";
+  const DATA_URL = "data/episodes.json";
+  const CONTENT_CACHE = "robo-content-v1";
+  const KEYS = {
+    read: "robo:read",
+    level: "robo:level",
+    offline: "robo:offline",
+    data: "robo:data-cache",
+    parent: "robo:parent-unlocked",
+  };
+
+  const view = document.getElementById("view");
+  const toastEl = document.getElementById("toast");
+  const modalEl = document.getElementById("modal");
+  const modalTitle = document.getElementById("modal-title");
+  const modalText = document.getElementById("modal-text");
+  const modalConfirm = document.getElementById("modal-confirm");
+  const offlinePill = document.getElementById("offline-pill");
+  const offlineBanner = document.getElementById("offline-banner");
+
+  const ICONS = {
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
+    chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l1.9 5.3 5.3 1.9-5.3 1.9L12 17l-1.9-5.4L4.8 9.7l5.3-1.9z"/><path d="M18.5 15l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z" opacity=".8"/></svg>',
+    bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5a5.5 5.5 0 0 1 3.2 10c-.5.4-.7.9-.7 1.5H9.5c0-.6-.2-1.1-.7-1.5A5.5 5.5 0 0 1 12 3.5z"/><path d="M9.8 18h4.4M10.6 20.5h2.8"/></svg>',
+    challenge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.2 1 5.9L12 17l-5.2 2.8 1-5.9-4.3-4.2 5.9-.9z"/></svg>',
+    download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10.5"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>',
+    book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 5 7.5 4.6 4.5 5.2v13c3-.6 5.5-.2 7.5 1.3 2-1.5 4.5-1.9 7.5-1.3v-13c-3-.6-5.5-.2-7.5 1.3z"/><path d="M12 6.5v13"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 2.8v5.5c0 4.2-2.8 7.5-7 9.7-4.2-2.2-7-5.5-7-9.7V5.8z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15.5" r="1.3" fill="currentColor" stroke="none"/></svg>',
+    chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 19.5h15"/><path d="M7 16v-4M12 16V7M17 16v-6.5"/></svg>',
+    exit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4.5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h4"/><path d="M14.5 8l4 4-4 4M18.5 12H9.5"/></svg>',
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11.2 12 4l8.5 7.2"/><path d="M5.8 9.8V20h12.4V9.8"/></svg>',
+  };
+
+  const state = {
+    data: null,
+    series: {},
+    episodes: [],
+    read: new Set(safeArray(readJSON(KEYS.read, []))),
+    offline: new Set(safeArray(readJSON(KEYS.offline, []))),
+    level: readJSON(KEYS.level, "1") === "2" ? "2" : "1",
+    filter: "all",
+    parentUnlocked: sessionGet(KEYS.parent) === "1",
+    gate: { a: 0, b: 0, answer: 0 },
+    modalConfirm: null,
+    toastTimer: null,
+    loading: true,
+    error: null,
+  };
+
+  /* ---------- ابزارها ---------- */
+
+  function safeArray(value) {
+    return Array.isArray(value) ? value : [];
+  }
+
+  function readJSON(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw === null) return fallback;
+      return JSON.parse(raw);
+    } catch (error) {
+      return fallback;
+    }
+  }
+
+  function writeJSON(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (error) {
+      /* حافظه در دسترس نیست */
+    }
+  }
+
+  function sessionGet(key) {
+    try {
+      return sessionStorage.getItem(key);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function sessionSet(key, value) {
+    try {
+      sessionStorage.setItem(key, value);
+    } catch (error) {
+      /* نادیده بگیر */
+    }
+  }
+
+  function sessionRemove(key) {
+    try {
+      sessionStorage.removeItem(key);
+    } catch (error) {
+      /* نادیده بگیر */
+    }
+  }
+
+  const esc = (value = "") =>
+    String(value).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    }[char]));
+
+  function toFa(value = "") {
+    return String(value).replace(/[0-9]/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
+  }
+
+  function parseNumber(value) {
+    const latin = String(value || "")
+      .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+      .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+    const digits = latin.replace(/[^0-9]/g, "");
+    return digits ? parseInt(digits, 10) : NaN;
+  }
+
+  function getEpisode(id) {
+    return state.episodes.find((episode) => episode.id === id) || null;
+  }
+
+  function getPrevEpisode(episode) {
+    const index = state.episodes.findIndex((item) => item.id === episode.id);
+    return index > 0 ? state.episodes[index - 1] : null;
+  }
+
+  function getNextEpisode(episode) {
+    const index = state.episodes.findIndex((item) => item.id === episode.id);
+    return index >= 0 && index < state.episodes.length - 1 ? state.episodes[index + 1] : null;
+  }
+
+  function showToast(message) {
+    if (!toastEl) return;
+    toastEl.textContent = message;
+    toastEl.classList.add("is-show");
+    window.clearTimeout(state.toastTimer);
+    state.toastTimer = window.setTimeout(() => toastEl.classList.remove("is-show"), 2700);
+  }
+
+  function openConfirm({ title, text, confirmText = "تأیید", onConfirm }) {
+    modalTitle.textContent = title;
+    modalText.textContent = text;
+    modalConfirm.textContent = confirmText;
+    state.modalConfirm = onConfirm;
+    modalEl.hidden = false;
+    window.setTimeout(() => modalConfirm.focus(), 30);
+  }
+
+  function closeModal() {
+    modalEl.hidden = true;
+    state.modalConfirm = null;
+  }
+
+  /* ---------- آفلاین و ذخیره‌سازی ---------- */
+
+  function updateOfflineUI() {
+    const offline = typeof navigator.onLine === "boolean" && !navigator.onLine;
+    if (offlinePill) offlinePill.hidden = !offline;
+    if (offlineBanner) offlineBanner.hidden = !offline;
+  }
+
+  async function cacheEpisode(episode) {
+    if (!episode) return;
+    if (!state.offline.has(episode.id)) {
+      state.offline.add(episode.id);
+      writeJSON(KEYS.offline, [...state.offline]);
+    }
+    try {
+      if ("caches" in window) {
+        const cache = await caches.open(CONTENT_CACHE);
+        const imageUrl = new URL(episode.image, location.href).href;
+        const cached = await cache.match(imageUrl);
+        if (!cached) {
+          await cache.add(imageUrl);
+        }
+      }
+    } catch (error) {
+      /* اگر مرورگر Cache API نداشت، متن همچنان در حافظهٔ محلی ذخیره است */
+    }
+    const badge = document.querySelector("[data-offline-badge]");
+    if (badge) badge.hidden = false;
+  }
+
+  /* ---------- بارگذاری داده‌ها ---------- */
+
+  async function loadData() {
+    let data = null;
+    try {
+      const response = await fetch(DATA_URL, { cache: "no-store" });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const json = await response.json();
+      if (!json || !Array.isArray(json.episodes) || !json.episodes.length) {
+        throw new Error("دادهٔ نامعتبر");
+      }
+      data = json;
+      writeJSON(KEYS.data, json);
+    } catch (error) {
+      const cached = readJSON(KEYS.data, null);
+      if (cached && Array.isArray(cached.episodes) && cached.episodes.length) {
+        data = cached;
+      } else {
+        throw error;
+      }
+    }
+    state.data = data;
+    state.series = data.series || {};
+    state.episodes = data.episodes
+      .slice()
+      .sort((a, b) => Number(a.number) - Number(b.number));
+    state.loading = false;
+    state.error = null;
+  }
+
+  /* ---------- ناوبری ---------- */
+
+  function updateNav(active) {
+    document.querySelectorAll(".dock__item").forEach((item) => {
+      item.classList.toggle("is-active", item.dataset.nav === active);
+    });
+  }
+
+  function renderRoute() {
+    if (state.loading) return;
+    if (state.error) {
+      view.innerHTML = errorHTML();
+      updateNav("");
+      return;
+    }
+
+    const raw = (location.hash || "#/").replace(/^#\/?/, "");
+    const route = raw.split("?")[0];
+    let nav = "home";
+
+    if (route === "") {
+      view.innerHTML = renderHome();
+      nav = "home";
+    } else if (route === "episodes") {
+      view.innerHTML = renderEpisodes();
+      nav = "episodes";
+    } else if (route.indexOf("episode/") === 0) {
+      const id = decodeURIComponent(route.slice("episode/".length));
+      const episode = getEpisode(id);
+      if (episode) {
+        view.innerHTML = renderEpisode(episode);
+        cacheEpisode(episode);
+      } else {
+        view.innerHTML = renderNotFound();
+      }
+      nav = "episodes";
+    } else if (route === "parents") {
+      view.innerHTML = renderParents();
+      nav = "parents";
+    } else {
+      view.innerHTML = renderNotFound();
+      nav = "";
+    }
+
+    updateNav(nav);
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- صفحهٔ اصلی ---------- */
+
+  function renderHome() {
+    const episodes = state.episodes;
+    const total = episodes.length;
+    const readCount = episodes.filter((episode) => state.read.has(episode.id)).length;
+    const percent = total ? Math.round((readCount / total) * 100) : 0;
+    const nextEpisode = episodes.find((episode) => !state.read.has(episode.id)) || null;
+    const startHref = nextEpisode ? `#/episode/${nextEpisode.id}` : "#/episodes";
+    const startLabel = readCount === 0 ? "شروع ماجراجویی" : nextEpisode ? "ادامهٔ ماجراجویی" : "مرور دوبارهٔ قسمت‌ها";
+    const series = state.series;
+    const dots = episodes
+      .map(
+        (episode) =>
+          `<span class="${state.read.has(episode.id) ? "is-read" : ""}" title="قسمت ${toFa(episode.number)}"></span>`
+      )
+      .join("");
+
+    const preview = episodes.slice(0, 4).map(epCardHTML).join("");
+
+    return `
+      <div class="page page--home">
+        <section class="hero" aria-label="ماجراجویی روبو و هوش مصنوعی">
+          <div class="hero__bg" role="img" aria-label="روبو، روبوی کوچک و دوستانه با بدن فیروزه‌ای و شال بنفش، در حال دست تکان دادن"></div>
+          <div class="hero__overlay"></div>
+          <div class="hero__content">
+            <span class="hero__badge">${ICONS.spark} مجموعهٔ ${toFa(total)} قسمتی</span>
+            <h1 class="hero__title">ماجراجویی روبو<br /><span>و هوش مصنوعی</span></h1>
+            <p class="hero__lead">${esc(series.tagline || "با روبو یاد بگیر چطور با هوش مصنوعی داستان بسازی، نقاشی کنی، معما طراحی کنی و جواب‌های ساختگی را تشخیص بدهی!")}</p>
+            <div class="hero__chips">
+              <span class="chip">${ICONS.spark} ${esc(series.ageRange || "۱۰ تا ۱۵ سال")}</span>
+              <span class="chip">${ICONS.book} داستان، نقاشی و معما</span>
+              <span class="chip">${ICONS.challenge} چالش دو سطحی</span>
+            </div>
+            <div class="hero__actions">
+              <a class="btn btn--primary btn--lg" href="${startHref}">${ICONS.spark} ${startLabel}</a>
+              <a class="btn btn--ghost btn--lg" href="#/episodes">دیدن همهٔ قسمت‌ها</a>
+            </div>
+          </div>
+        </section>
+
+        <section class="progress-card" aria-label="پیشرفت مطالعه">
+          <div>
+            <div class="progress-card__head">
+              <h2 class="progress-card__title">پیشرفت تو در ماجراجویی</h2>
+              <span class="progress-card__percent">${toFa(percent)}٪</span>
+            </div>
+            <p class="progress-card__sub">${toFa(readCount)} از ${toFa(total)} قسمت را خوانده‌ای${readCount === total ? "؛ آفرین، همهٔ ماجراجویی را تمام کردی! 🎉" : "."}</p>
+            <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${readCount}" aria-label="پیشرفت مطالعه"><i style="width:${percent}%"></i></div>
+            <div class="progress-dots" aria-hidden="true">${dots}</div>
+          </div>
+          <div class="progress-card__side">
+            ${
+              nextEpisode
+                ? `<span class="progress-card__next-label">قسمت بعدی برای تو</span>
+                   <span class="progress-card__next-title">قسمت ${toFa(nextEpisode.number)} — ${esc(nextEpisode.title)}</span>
+                   <a class="btn btn--gold btn--sm" href="#/episode/${nextEpisode.id}">بریم به این قسمت ${ICONS.arrow}</a>`
+                : `<span class="progress-card__next-label">ماجراجویی کامل شد</span>
+                   <span class="progress-card__next-title">همهٔ ${toFa(total)} قسمت را خوانده‌ای!</span>
+                   <a class="btn btn--gold btn--sm" href="#/episodes">مرور قسمت‌ها</a>`
+            }
+          </div>
+        </section>
+
+        <section class="features" aria-label="امکانات برنامه">
+          <div class="feature">
+            <span class="feature__icon">${ICONS.book}</span>
+            <div><h3 class="feature__title">داستان و آموزش</h3><p class="feature__text">۲۰ قسمت کوتاه دربارهٔ هوش مصنوعی</p></div>
+          </div>
+          <div class="feature">
+            <span class="feature__icon">${ICONS.challenge}</span>
+            <div><h3 class="feature__title">چالش دو سطحی</h3><p class="feature__text">سطح ۱ برای ۱۰ تا ۱۲ سال، سطح ۲ برای ۱۳ تا ۱۵ سال</p></div>
+          </div>
+          <div class="feature">
+            <span class="feature__icon">${ICONS.download}</span>
+            <div><h3 class="feature__title">ذخیره برای آفلاین</h3><p class="feature__text">هر قسمت را که بخوانی، بدون اینترنت هم در دسترس است</p></div>
+          </div>
+          <div class="feature">
+            <span class="feature__icon">${ICONS.shield}</span>
+            <div><h3 class="feature__title">فضای امن</h3><p class="feature__text">بدون تبلیغ، چت، کامنت، لینک بیرونی و ردیابی</p></div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section__head">
+            <div>
+              <h2 class="section__title">از اینجا شروع کن</h2>
+              <p class="section__sub">چهار قسمت اول ماجراجویی روبو</p>
+            </div>
+            <a class="section__link" href="#/episodes">دیدن همهٔ ${toFa(total)} قسمت ${ICONS.arrow}</a>
+          </div>
+          <div class="ep-grid">${preview}</div>
+        </section>
+      </div>`;
+  }
+
+  function epCardHTML(episode) {
+    const isRead = state.read.has(episode.id);
+    return `
+      <a class="ep-card" href="#/episode/${episode.id}">
+        <span class="ep-card__cover">
+          <img class="ep-card__img" src="${esc(episode.image)}" alt="${esc(episode.imageAlt || episode.title)}" loading="lazy" width="640" height="400" />
+          <span class="ep-card__num">قسمت ${toFa(episode.number)}</span>
+          ${isRead ? `<span class="ep-card__read" title="خوانده‌شده">${ICONS.check}</span>` : ""}
+        </span>
+        <span class="ep-card__body">
+          <strong class="ep-card__title">${esc(episode.title)}</strong>
+          <span class="ep-card__summary">${esc(episode.summary)}</span>
+          <span class="ep-card__meta">
+            <span>${ICONS.clock} ${toFa(episode.minutes)} دقیقه</span>
+            <span>${isRead ? "خوانده‌شده" : "بخوان"}</span>
+          </span>
+        </span>
+      </a>`;
+  }
+
+  /* ---------- فهرست قسمت‌ها ---------- */
+
+  function renderEpisodes() {
+    const episodes = state.episodes;
+    const total = episodes.length;
+    const readCount = episodes.filter((episode) => state.read.has(episode.id)).length;
+    const percent = total ? Math.round((readCount / total) * 100) : 0;
+    const filtered = episodes.filter((episode) => {
+      if (state.filter === "read") return state.read.has(episode.id);
+      if (state.filter === "unread") return !state.read.has(episode.id);
+      return true;
+    });
+
+    const listHTML = filtered.length
+      ? filtered.map(epRowHTML).join("")
+      : `<div class="empty-state">${state.filter === "read" ? "هنوز هیچ قسمتی را نخوانده‌ای. از قسمت اول شروع کن!" : "همهٔ قسمت‌ها را خوانده‌ای! 🎉"}</div>`;
+
+    const filters = [
+      { id: "all", label: "همه" },
+      { id: "unread", label: "نخوانده" },
+      { id: "read", label: "خوانده‌شده" },
+    ]
+      .map(
+        (item) =>
+          `<button class="filter-chip ${state.filter === item.id ? "is-active" : ""}" type="button" data-filter="${item.id}" aria-pressed="${state.filter === item.id}">${item.label}</button>`
+      )
+      .join("");
+
+    return `
+      <div class="page page--episodes" id="episodes-page">
+        <div class="page-head">
+          <div>
+            <p class="eyebrow">${ICONS.book} کتابخانهٔ ماجراجویی</p>
+            <h1>همهٔ قسمت‌ها</h1>
+            <p>قسمت‌ها به ترتیب شماره چیده شده‌اند. هر قسمت یک متن آموزشی، یک تصویر و یک چالش دو سطحی دارد.</p>
+          </div>
+          <div class="mini-progress" aria-label="پیشرفت مطالعه">
+            <div class="mini-progress__row"><span>${toFa(readCount)} از ${toFa(total)} قسمت</span><span>${toFa(percent)}٪</span></div>
+            <div class="progress-bar"><i style="width:${percent}%"></i></div>
+          </div>
+        </div>
+        <div class="filters" role="group" aria-label="فیلتر قسمت‌ها">${filters}</div>
+        <div class="ep-list">${listHTML}</div>
+      </div>`;
+  }
+
+  function epRowHTML(episode) {
+    const isRead = state.read.has(episode.id);
+    const isOffline = state.offline.has(episode.id);
+    return `
+      <a class="ep-row ${isRead ? "is-read" : ""}" href="#/episode/${episode.id}">
+        <span class="ep-row__thumb">
+          <img src="${esc(episode.image)}" alt="" loading="lazy" width="256" height="168" />
+          <span class="ep-row__num">${toFa(episode.number)}</span>
+        </span>
+        <span class="ep-row__body">
+          <strong class="ep-row__title">${esc(episode.title)}</strong>
+          <span class="ep-row__summary">${esc(episode.summary)}</span>
+          <span class="ep-row__meta">
+            <span class="status-pill">${ICONS.clock} ${toFa(episode.minutes)} دقیقه</span>
+            ${isRead ? `<span class="status-pill status-pill--read">${ICONS.check} خوانده‌ای</span>` : `<span class="status-pill status-pill--new">قسمت ${toFa(episode.number)}</span>`}
+            ${isOffline ? `<span class="status-pill status-pill--offline">${ICONS.download} ذخیره برای آفلاین</span>` : ""}
+          </span>
+        </span>
+        <span class="ep-row__arrow" aria-hidden="true">${ICONS.chevron}</span>
+      </a>`;
+  }
+
+  /* ---------- صفحهٔ قسمت ---------- */
+
+  function challengeHTML(episode) {
+    const challenge = episode.challenge || {};
+    const keys = ["level1", "level2"];
+    const tabs = keys
+      .map((key) => {
+        const level = challenge[key];
+        if (!level) return "";
+        const active = String(state.level) === String(level.level);
+        return `
+          <button class="level-tab ${active ? "is-active" : ""}" type="button" role="tab" aria-selected="${active}" data-level-tab="${level.level}" aria-controls="level-panel-${level.level}">
+            <span>سطح ${toFa(level.level)} — ${esc(level.label)}</span>
+            <small>${level.level === 1 ? "برای شروع و ماجراجویی ساده‌تر" : "برای چالش بیشتر و فکر عمیق‌تر"}</small>
+          </button>`;
+      })
+      .join("");
+
+    const panels = keys
+      .map((key) => {
+        const level = challenge[key];
+        if (!level) return "";
+        const active = String(state.level) === String(level.level);
+        return `
+          <div class="level-panel ${active ? "is-active" : ""}" id="level-panel-${level.level}" role="tabpanel" data-level-panel="${level.level}">
+            <p class="challenge__level-title">${ICONS.spark} ${esc(level.title || "چالش سطح " + toFa(level.level))} • ${esc(level.label)}</p>
+            <p class="challenge__prompt">${esc(level.prompt)}</p>
+            ${
+              Array.isArray(level.steps) && level.steps.length
+                ? `<ol class="steps">${level.steps.map((step) => `<li>${esc(step)}</li>`).join("")}</ol>`
+                : ""
+            }
+            ${level.hint ? `<details class="hint"><summary>راهنمای کوچک</summary><p>${esc(level.hint)}</p></details>` : ""}
+          </div>`;
+      })
+      .join("");
+
+    return `
+      <section class="challenge" aria-label="چالش امروز">
+        <div class="challenge__head">
+          <span class="challenge__icon">${ICONS.challenge}</span>
+          <div>
+            <h2 class="challenge__title">چالش امروز</h2>
+            <p class="challenge__sub">یک سطح را انتخاب کن؛ هر دو سطح برای تو باز است.</p>
+          </div>
+        </div>
+        <div class="level-tabs" role="tablist" aria-label="سطح چالش">${tabs}</div>
+        ${panels}
+      </section>`;
+  }
+
+  function readAreaHTML(episode) {
+    if (state.read.has(episode.id)) {
+      const next = getNextEpisode(episode);
+      return `
+        <div class="read-box">
+          <span class="read-box__icon">${ICONS.check}</span>
+          <div class="read-box__body">
+            <p class="read-box__title">آفرین! این قسمت را خواندی.</p>
+            <p class="read-box__text">محتوای این قسمت برای مطالعهٔ آفلاین ذخیره شد. ${next ? "حالا می‌توانی بروی سراغ قسمت بعدی." : "به پایان ماجراجویی رسیدی!"}</p>
+          </div>
+          ${
+            next
+              ? `<a class="btn btn--primary" href="#/episode/${next.id}">قسمت بعدی ${ICONS.arrow}</a>`
+              : `<a class="btn btn--gold" href="#/episodes">دیدن همهٔ قسمت‌ها</a>`
+          }
+        </div>`;
+    }
+    return `<button class="btn btn--primary btn--lg btn--block" type="button" data-mark-read="${episode.id}">${ICONS.check} این قسمت را خواندم</button>`;
+  }
+
+  function renderEpisode(episode) {
+    const total = state.episodes.length;
+    const isRead = state.read.has(episode.id);
+    const isOffline = state.offline.has(episode.id);
+    const prev = getPrevEpisode(episode);
+    const next = getNextEpisode(episode);
+
+    const sections = (episode.sections || [])
+      .map(
+        (section) =>
+          `<section class="ep-section">${section.heading ? `<h2>${esc(section.heading)}</h2>` : ""}<p>${esc(section.text)}</p></section>`
+      )
+      .join("");
+
+    const prevHTML = prev
+      ? `<a class="ep-nav__link" href="#/episode/${prev.id}">${ICONS.arrow}<span><span class="ep-nav__label">قسمت قبلی</span><span class="ep-nav__title">${esc(prev.title)}</span></span></a>`
+      : `<span class="ep-nav__link ep-nav__link--disabled"><span><span class="ep-nav__label">قسمت قبلی</span><span class="ep-nav__title">قسمت اول هستی!</span></span></span>`;
+    const nextHTML = next
+      ? `<a class="ep-nav__link ep-nav__link--next" href="#/episode/${next.id}"><span><span class="ep-nav__label">قسمت بعدی</span><span class="ep-nav__title">${esc(next.title)}</span></span>${ICONS.arrow}</a>`
+      : `<span class="ep-nav__link ep-nav__link--next ep-nav__link--disabled"><span><span class="ep-nav__label">قسمت بعدی</span><span class="ep-nav__title">آخرین قسمت بود!</span></span></span>`;
+
+    return `
+      <div class="page episode">
+        <a class="ep-back" href="#/episodes">${ICONS.arrow} همهٔ قسمت‌ها</a>
+        <div class="ep-hero">
+          <img class="ep-hero__img" src="${esc(episode.image)}" alt="${esc(episode.imageAlt || episode.title)}" width="1280" height="800" />
+          <div class="ep-hero__overlay"></div>
+          <div class="ep-hero__badges">
+            <span class="ep-hero__badge">${ICONS.spark} قسمت ${toFa(episode.number)} از ${toFa(total)}</span>
+            ${isRead ? `<span class="ep-hero__badge ep-hero__badge--read">${ICONS.check} خوانده‌ای</span>` : ""}
+          </div>
+        </div>
+        <article class="ep-article">
+          <span class="ep-kicker">${ICONS.spark} ماجراجویی روبو و هوش مصنوعی</span>
+          <h1 class="ep-title">${esc(episode.title)}</h1>
+          <p class="ep-lead">${esc(episode.summary)}</p>
+          <div class="ep-meta">
+            <span class="status-pill">${ICONS.clock} ${toFa(episode.minutes)} دقیقه مطالعه</span>
+            <span class="status-pill">${ICONS.challenge} چالش دو سطحی</span>
+            <span class="status-pill status-pill--offline" data-offline-badge ${isOffline ? "" : "hidden"}>${ICONS.download} ذخیره برای آفلاین</span>
+          </div>
+          <p class="ep-intro">${esc(episode.intro)}</p>
+          ${sections}
+          ${
+            episode.didYouKnow
+              ? `<div class="fact"><span class="fact__icon">${ICONS.bulb}</span><div><p class="fact__title">نکتهٔ باحال</p><p class="fact__text">${esc(episode.didYouKnow)}</p></div></div>`
+              : ""
+          }
+          ${challengeHTML(episode)}
+          <div class="read-area" data-read-area>${readAreaHTML(episode)}</div>
+        </article>
+        <div class="ep-nav">${prevHTML}${nextHTML}</div>
+      </div>`;
+  }
+
+  function markEpisodeRead(episode) {
+    if (!state.read.has(episode.id)) {
+      state.read.add(episode.id);
+      writeJSON(KEYS.read, [...state.read]);
+    }
+    cacheEpisode(episode);
+    const area = document.querySelector("[data-read-area]");
+    if (area) area.innerHTML = readAreaHTML(episode);
+    const badges = document.querySelector(".ep-hero__badges");
+    if (badges && !badges.querySelector(".ep-hero__badge--read")) {
+      badges.insertAdjacentHTML(
+        "beforeend",
+        `<span class="ep-hero__badge ep-hero__badge--read">${ICONS.check} خوانده‌ای</span>`
+      );
+    }
+    showToast("قسمت خوانده شد و برای مطالعهٔ آفلاین ذخیره شد ✓");
+  }
+
+  /* ---------- بخش والدین ---------- */
+
+  function newGate() {
+    const a = 6 + Math.floor(Math.random() * 4);
+    const b = 4 + Math.floor(Math.random() * 6);
+    state.gate = { a, b, answer: a * b };
+  }
+
+  function renderParents() {
+    if (!state.parentUnlocked) {
+      if (!state.gate.answer) newGate();
+      return `
+        <div class="page parents-page">
+          <div class="gate-card">
+            <span class="gate-icon">${ICONS.lock}</span>
+            <h1>بخش والدین</h1>
+            <p>برای ورود به تنظیمات و گزینهٔ خروج، جواب این سؤال ساده را بنویس.</p>
+            <div class="gate-question" aria-label="سؤال قفل والدین">${toFa(state.gate.a)} × ${toFa(state.gate.b)} = ?</div>
+            <form class="gate-form" id="parent-gate-form" autocomplete="off">
+              <input class="gate-input" id="gate-answer" name="answer" type="text" inputmode="numeric" maxlength="4" placeholder="جواب" aria-label="جواب سؤال" required />
+              <button class="btn btn--primary" type="submit">ورود</button>
+            </form>
+            <p class="gate-error" id="gate-error" role="alert"></p>
+            <p class="gate-note">این قفل برای جلوگیری از تغییر ناخواستهٔ تنظیمات توسط نوجوانان طراحی شده و یک قفل امنیتی کامل نیست.</p>
+          </div>
+        </div>`;
+    }
+
+    const total = state.episodes.length;
+    const readCount = state.episodes.filter((episode) => state.read.has(episode.id)).length;
+    const offlineCount = state.episodes.filter((episode) => state.offline.has(episode.id)).length;
+    let version = APP_VERSION;
+    try {
+      if (window.RoboApp && typeof window.RoboApp.getVersion === "function") {
+        const nativeVersion = window.RoboApp.getVersion();
+        if (nativeVersion) version = String(nativeVersion);
+      }
+    } catch (error) {
+      /* از نسخهٔ پیش‌فرض استفاده کن */
+    }
+
+    return `
+      <div class="page parents-page">
+        <div class="parent-head">
+          <div>
+            <p class="eyebrow">${ICONS.lock} بخش والدین</p>
+            <h1>تنظیمات و کنترل</h1>
+            <p>اینجا می‌توانی پیشرفت، محتوای آفلاین و تنظیمات برنامه را مدیریت کنی.</p>
+          </div>
+          <button class="btn btn--ghost btn--sm" type="button" data-parent-lock>${ICONS.lock} قفل مجدد</button>
+        </div>
+
+        <div class="parent-grid">
+          <section class="panel panel--wide">
+            <h2 class="panel__title">${ICONS.shield} دربارهٔ این برنامه</h2>
+            <p class="panel__text">«ماجراجویی روبو» یک مجموعهٔ ${toFa(total)} قسمتی آموزش هوش مصنوعی برای نوجوانان ۱۰ تا ۱۵ سال است. هر قسمت شامل متن آموزشی، تصویر و یک چالش دو سطحی است.</p>
+            <ul class="info-list">
+              <li>بدون تبلیغات</li>
+              <li>بدون چت و کامنت</li>
+              <li>بدون لینک بیرونی</li>
+              <li>بدون ردیابی و جمع‌آوری اطلاعات شخصی</li>
+              <li>پیشرفت فقط روی همین دستگاه ذخیره می‌شود</li>
+              <li>محتوای خوانده‌شده برای مطالعهٔ آفلاین ذخیره می‌شود</li>
+            </ul>
+          </section>
+
+          <section class="panel">
+            <h2 class="panel__title">${ICONS.spark} سطح پیش‌فرض چالش</h2>
+            <p class="panel__text">سطحی که برای شروع چالش‌ها نمایش داده می‌شود. داخل هر قسمت هم می‌توانی سطح را عوض کنی.</p>
+            <div class="segmented">
+              <button class="seg-btn ${state.level === "1" ? "is-active" : ""}" type="button" data-set-level="1">سطح ۱<small>۱۰ تا ۱۲ سال</small></button>
+              <button class="seg-btn ${state.level === "2" ? "is-active" : ""}" type="button" data-set-level="2">سطح ۲<small>۱۳ تا ۱۵ سال</small></button>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h2 class="panel__title">${ICONS.chart} پیشرفت مطالعه</h2>
+            <p class="panel__text">${toFa(readCount)} از ${toFa(total)} قسمت خوانده شده است.</p>
+            <div class="panel-actions">
+              <button class="btn btn--danger btn--sm" type="button" data-reset-progress>بازنشانی پیشرفت</button>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h2 class="panel__title">${ICONS.download} محتوای آفلاین</h2>
+            <p class="panel__text">${toFa(offlineCount)} قسمت برای مشاهدهٔ آفلاین ذخیره شده است.</p>
+            <div class="panel-actions">
+              <button class="btn btn--ghost btn--sm" type="button" data-clear-offline>پاک کردن محتوای ذخیره‌شده</button>
+            </div>
+          </section>
+
+          <section class="panel panel--wide">
+            <h2 class="panel__title">${ICONS.exit} خروج از برنامه</h2>
+            <p class="panel__text">برای بستن کامل اپ اندروید از این گزینه استفاده کن. این بخش پشت قفل والدین است.</p>
+            <div class="panel-actions">
+              <button class="btn btn--danger" type="button" data-exit-app>${ICONS.exit} خروج از برنامه</button>
+            </div>
+            <div class="version-line">
+              <span>نسخهٔ برنامه: ${toFa(version)}</span>
+              <span>ماجراجویی روبو • ${toFa(total)} قسمت</span>
+            </div>
+          </section>
+        </div>
+      </div>`;
+  }
+
+  /* ---------- خطا و ۴۰۴ ---------- */
+
+  function errorHTML() {
+    return `
+      <div class="page error-screen">
+        <img src="assets/robo-mascot.webp" alt="" width="130" height="130" />
+        <h1>اتصال به محتوا برقرار نشد</h1>
+        <p>برای اولین بار باید اینترنت وصل باشد تا قسمت‌ها ذخیره شوند. بعد از خواندن هر قسمت، می‌توانی بدون اینترنت هم مطالعه کنی.</p>
+        <button class="btn btn--primary" type="button" data-retry>تلاش دوباره</button>
+      </div>`;
+  }
+
+  function renderNotFound() {
+    return `
+      <div class="page not-found">
+        <img src="assets/robo-mascot.webp" alt="" width="130" height="130" />
+        <h1>این صفحه پیدا نشد!</h1>
+        <p>به نظر می‌رسد این قسمت وجود ندارد. بیا برگردیم به خانه.</p>
+        <a class="btn btn--primary" href="#/">بازگشت به خانه</a>
+      </div>`;
+  }
+
+  /* ---------- رویدادها ---------- */
+
+  function bindEvents() {
+    window.addEventListener("hashchange", renderRoute);
+
+    window.addEventListener("online", () => {
+      updateOfflineUI();
+      showToast("اینترنت وصل شد.");
+    });
+    window.addEventListener("offline", () => {
+      updateOfflineUI();
+      showToast("آفلاین شدی؛ قسمت‌های ذخیره‌شده در دسترس‌اند.");
+    });
+
+    document.addEventListener("click", (event) => {
+      const target = event.target;
+
+      if (target.closest("[data-modal-cancel]")) {
+        closeModal();
+        return;
+      }
+      if (target.closest("#modal-confirm")) {
+        const callback = state.modalConfirm;
+        closeModal();
+        if (typeof callback === "function") callback();
+        return;
+      }
+
+      const retry = target.closest("[data-retry]");
+      if (retry) {
+        retry.disabled = true;
+        state.loading = true;
+        state.error = null;
+        view.innerHTML = `<div class="loading-screen"><img src="assets/robo-mark.webp" alt="" width="120" height="120" /><p>در حال تلاش دوباره…</p></div>`;
+        loadData()
+          .then(() => {
+            if (!location.hash || location.hash === "#") {
+              history.replaceState(null, "", "#/");
+            }
+            renderRoute();
+          })
+          .catch((error) => {
+            state.loading = false;
+            state.error = error;
+            renderRoute();
+          });
+        return;
+      }
+
+      const filterBtn = target.closest("[data-filter]");
+      if (filterBtn) {
+        state.filter = filterBtn.dataset.filter;
+        const page = document.getElementById("episodes-page");
+        if (page) page.outerHTML = renderEpisodes();
+        return;
+      }
+
+      const markBtn = target.closest("[data-mark-read]");
+      if (markBtn) {
+        const episode = getEpisode(markBtn.dataset.markRead);
+        if (episode) markEpisodeRead(episode);
+        return;
+      }
+
+      const levelTab = target.closest("[data-level-tab]");
+      if (levelTab) {
+        const level = levelTab.dataset.levelTab === "2" ? "2" : "1";
+        state.level = level;
+        writeJSON(KEYS.level, level);
+        document.querySelectorAll("[data-level-tab]").forEach((tab) => {
+          const active = tab.dataset.levelTab === level;
+          tab.classList.toggle("is-active", active);
+          tab.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        document.querySelectorAll("[data-level-panel]").forEach((panel) => {
+          panel.classList.toggle("is-active", panel.dataset.levelPanel === level);
+        });
+        return;
+      }
+
+      const setLevel = target.closest("[data-set-level]");
+      if (setLevel) {
+        state.level = setLevel.dataset.setLevel === "2" ? "2" : "1";
+        writeJSON(KEYS.level, state.level);
+        renderRoute();
+        return;
+      }
+
+      if (target.closest("[data-parent-lock]")) {
+        state.parentUnlocked = false;
+        state.gate.answer = 0;
+        sessionRemove(KEYS.parent);
+        renderRoute();
+        showToast("بخش والدین قفل شد.");
+        return;
+      }
+
+      if (target.closest("[data-reset-progress]")) {
+        openConfirm({
+          title: "بازنشانی پیشرفت",
+          text: "همهٔ علامت‌های خوانده‌شده پاک شوند؟ محتوای ذخیره‌شده برای آفلاین پاک نمی‌شود.",
+          confirmText: "بازنشانی کن",
+          onConfirm: () => {
+            state.read.clear();
+            writeJSON(KEYS.read, []);
+            renderRoute();
+            showToast("پیشرفت مطالعه بازنشانی شد.");
+          },
+        });
+        return;
+      }
+
+      if (target.closest("[data-clear-offline]")) {
+        openConfirm({
+          title: "پاک کردن محتوای آفلاین",
+          text: "قسمت‌های ذخیره‌شده برای مطالعهٔ آفلاین پاک شوند؟ پیشرفت مطالعه حفظ می‌شود.",
+          confirmText: "پاک کن",
+          onConfirm: async () => {
+            state.offline.clear();
+            writeJSON(KEYS.offline, []);
+            try {
+              localStorage.removeItem(KEYS.data);
+            } catch (error) {
+              /* نادیده بگیر */
+            }
+            try {
+              if ("caches" in window) await caches.delete(CONTENT_CACHE);
+            } catch (error) {
+              /* نادیده بگیر */
+            }
+            renderRoute();
+            showToast("محتوای ذخیره‌شده برای آفلاین پاک شد.");
+          },
+        });
+        return;
+      }
+
+      if (target.closest("[data-exit-app]")) {
+        openConfirm({
+          title: "خروج از برنامه",
+          text: "از ماجراجویی روبو خارج می‌شوی؟",
+          confirmText: "خروج",
+          onConfirm: () => {
+            try {
+              if (window.RoboApp && typeof window.RoboApp.exitApp === "function") {
+                window.RoboApp.exitApp();
+                return;
+              }
+            } catch (error) {
+              /* ادامه بده */
+            }
+            showToast("خروج از برنامه فقط در اپ اندروید فعال است.");
+          },
+        });
+      }
+    });
+
+    document.addEventListener("submit", (event) => {
+      const form = event.target.closest("#parent-gate-form");
+      if (!form) return;
+      event.preventDefault();
+      const input = document.getElementById("gate-answer");
+      const errorEl = document.getElementById("gate-error");
+      const answer = parseNumber(input ? input.value : "");
+      if (answer === state.gate.answer) {
+        state.parentUnlocked = true;
+        state.gate.answer = 0;
+        sessionSet(KEYS.parent, "1");
+        renderRoute();
+        showToast("بخش والدین باز شد.");
+      } else if (errorEl) {
+        errorEl.textContent = "جواب درست نیست؛ دوباره امتحان کن.";
+        if (input) {
+          input.value = "";
+          input.focus();
+        }
+      }
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && modalEl && !modalEl.hidden) closeModal();
+    });
+  }
+
+  function registerServiceWorker() {
+    if (!("serviceWorker" in navigator)) return;
+    try {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    } catch (error) {
+      /* نادیده بگیر */
+    }
+  }
+
+  async function boot() {
+    bindEvents();
+    updateOfflineUI();
+    registerServiceWorker();
+    try {
+      await loadData();
+    } catch (error) {
+      state.loading = false;
+      state.error = error;
+      renderRoute();
+      return;
+    }
+    if (!location.hash || location.hash === "#") {
+      history.replaceState(null, "", "#/");
+    }
+    renderRoute();
+  }
+
+  boot();
+})();

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>ماجراجویی روبو | هوش مصنوعی برای نوجوانان</title>
+  <meta name="description" content="ماجراجویی روبو: مجموعهٔ ۲۰ قسمتی آموزش هوش مصنوعی برای نوجوانان ۱۰ تا ۱۵ سال؛ داستان، نقاشی، معما و چالش دو سطحی، بدون تبلیغ و لینک بیرونی." />
+  <meta name="theme-color" content="#0d0b24" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
+  <link rel="preload" href="assets/fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="assets/styles.css?v=2" />
+</head>
+<body>
+  <div class="bg-decor" aria-hidden="true">
+    <span class="orb orb--1"></span>
+    <span class="orb orb--2"></span>
+    <span class="orb orb--3"></span>
+    <span class="stars"></span>
+  </div>
+
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a class="brand" href="#/" aria-label="ماجراجویی روبو — صفحهٔ اصلی">
+        <span class="brand__logo"><img src="assets/robo-mark.webp" alt="" width="48" height="48" /></span>
+        <span class="brand__text">
+          <strong>ماجراجویی روبو</strong>
+          <small>هوش مصنوعی برای نوجوانان</small>
+        </span>
+      </a>
+      <div class="topbar__meta">
+        <span class="offline-pill" id="offline-pill" hidden>آفلاین</span>
+        <a class="icon-btn" href="#/parents" aria-label="بخش والدین" title="بخش والدین">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15.5" r="1.3" fill="currentColor" stroke="none"/></svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <div class="offline-banner" id="offline-banner" hidden>
+    <span>الان آفلاین هستی؛ قسمت‌هایی که خوانده‌ای در دسترس‌اند.</span>
+  </div>
+
+  <main id="view" class="view" tabindex="-1">
+    <div class="loading-screen">
+      <img src="assets/robo-mark.webp" alt="" width="120" height="120" />
+      <p>در حال آماده‌سازی ماجراجویی…</p>
+    </div>
+  </main>
+
+  <nav class="dock" aria-label="ناوبری اصلی">
+    <a class="dock__item" href="#/" data-nav="home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11.2 12 4l8.5 7.2"/><path d="M5.8 9.8V20h12.4V9.8"/><path d="M10 20v-5.5h4V20"/></svg>
+      <span>خانه</span>
+    </a>
+    <a class="dock__item" href="#/episodes" data-nav="episodes">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4.5" width="16" height="15" rx="3"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/></svg>
+      <span>قسمت‌ها</span>
+    </a>
+    <a class="dock__item" href="#/parents" data-nav="parents">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="3"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15.5" r="1.3" fill="currentColor" stroke="none"/></svg>
+      <span>والدین</span>
+    </a>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
+    <div class="modal__backdrop" data-modal-cancel></div>
+    <div class="modal__panel" role="document">
+      <h2 class="modal__title" id="modal-title"></h2>
+      <p class="modal__text" id="modal-text"></p>
+      <div class="modal__actions">
+        <button class="btn btn--ghost" type="button" data-modal-cancel>انصراف</button>
+        <button class="btn btn--primary" type="button" id="modal-confirm">تأیید</button>
+      </div>
+    </div>
+  </div>
+
+  <noscript>
+    <div class="noscript">برای استفاده از ماجراجویی روبو باید جاوااسکریپت در مرورگر فعال باشد.</div>
+  </noscript>
+
+  <script src="assets/app.js?v=2"></script>
+</body>
+</html>

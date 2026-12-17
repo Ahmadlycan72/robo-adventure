@@ -1,0 +1,28 @@
+# کلیدهای امضا و اطلاعات حساس هرگز داخل مخزن نمی‌روند
+keystore/
+*.p12
+*.jks
+*.keystore
+*.pfx
+*.pem
+.env
+*.env
+*.env.*
+!*.env.example
+
+# خروجی‌های ساخت اندروید
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+*.apk
+*.aab
+*.iml
+.idea/
+.DS_Store
+
+# خروجی‌های موقت
+node_modules/
+__pycache__/
+*.pyc
