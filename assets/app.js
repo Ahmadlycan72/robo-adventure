@@ -272,23 +272,20 @@
   }
 
   async function loadData() {
-    let episodesData = null;
-    let bookData = null;
-    let firstError = null;
-    try {
-      episodesData = await fetchJsonWithCache(DATA_URL, KEYS.data, (json) => json && Array.isArray(json.episodes));
-    } catch (error) {
-      firstError = error;
-    }
-    try {
-      bookData = await fetchJsonWithCache(
+    const [episodesResult, bookResult] = await Promise.allSettled([
+      fetchJsonWithCache(DATA_URL, KEYS.data, (json) => json && Array.isArray(json.episodes)),
+      fetchJsonWithCache(
         BOOK_URL,
         KEYS.book,
         (json) => json && Array.isArray(json.pages) && json.pages.length > 0
-      );
-    } catch (error) {
-      if (!firstError) firstError = error;
-    }
+      ),
+    ]);
+    const episodesData = episodesResult.status === "fulfilled" ? episodesResult.value : null;
+    const bookData = bookResult.status === "fulfilled" ? bookResult.value : null;
+    const firstError =
+      (episodesResult.status === "rejected" && episodesResult.reason) ||
+      (bookResult.status === "rejected" && bookResult.reason) ||
+      null;
     if (!episodesData && !bookData) {
       throw firstError || new Error("داده در دسترس نیست");
     }
