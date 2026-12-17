@@ -3,15 +3,15 @@
    پوستهٔ برنامه و محتوای خوانده‌شده را برای مطالعهٔ آفلاین نگه می‌دارد.
    ============================================================ */
 
-const SHELL_CACHE = "robo-shell-v5";
+const SHELL_CACHE = "robo-shell-v6";
 const CONTENT_CACHE = "robo-content-v1";
 
 const SHELL = [
   "./",
   "./index.html",
-  "./assets/styles.css?v=5",
+  "./assets/styles.css?v=6",
   "./assets/theme-cinematic.css?v=1",
-  "./assets/app.js?v=5",
+  "./assets/app.js?v=6",
   "./assets/fonts/Vazirmatn.woff2",
   "./assets/robo-hero.webp",
   "./assets/robo-mark.webp",
@@ -21,6 +21,7 @@ const SHELL = [
   "./assets/icons/icon-512.png",
   "./manifest.webmanifest",
   "./data/episodes.json",
+  "./data/episode-01.json",
 ];
 
 self.addEventListener("install", (event) => {
@@ -77,15 +78,16 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  /* فایل دادهٔ قسمت‌ها: اول شبکه (تازه)، بعد کش */
-  if (url.pathname.endsWith("/data/episodes.json")) {
+  /* فایل‌های داده: اول شبکه (تازه)، بعد کش */
+  if (url.pathname.endsWith("/data/episodes.json") || url.pathname.endsWith("/data/episode-01.json")) {
+    const cacheKey = url.pathname.endsWith("/data/episode-01.json") ? "./data/episode-01.json" : "./data/episodes.json";
     event.respondWith(
       (async () => {
         try {
           const response = await fetch(new Request(request.url, { cache: "no-store" }));
           if (response && response.ok) {
             const copy = response.clone();
-            caches.open(SHELL_CACHE).then((cache) => cache.put("./data/episodes.json", copy)).catch(() => {});
+            caches.open(SHELL_CACHE).then((cache) => cache.put(cacheKey, copy)).catch(() => {});
             return response;
           }
         } catch (error) {
@@ -94,7 +96,7 @@ self.addEventListener("fetch", (event) => {
         const cache = await caches.open(SHELL_CACHE);
         const cached =
           (await cache.match(request, { ignoreSearch: true })) ||
-          (await cache.match("./data/episodes.json"));
+          (await cache.match(cacheKey));
         return cached || Response.error();
       })()
     );

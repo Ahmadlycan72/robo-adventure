@@ -6,14 +6,17 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.0.1";
+  const APP_VERSION = "1.0.2";
   const DATA_URL = "data/episodes.json";
+  const BOOK_URL = "data/episode-01.json";
   const CONTENT_CACHE = "robo-content-v1";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
     offline: "robo:offline",
     data: "robo:data-cache",
+    book: "robo:book-cache",
+    bookProgress: "robo:book-progress",
     parent: "robo:parent-unlocked",
   };
 
@@ -57,6 +60,7 @@
     toastTimer: null,
     loading: true,
     error: null,
+    book: null,
   };
 
   /* ---------- ابزارها ---------- */
@@ -152,6 +156,49 @@
     return episode.image ? [episode.image] : [];
   }
 
+  function getBookProgressMap() {
+    const map = readJSON(KEYS.bookProgress, {});
+    return map && typeof map === "object" && !Array.isArray(map) ? map : {};
+  }
+
+  function getSavedBookPage(episode) {
+    const pages = Array.isArray(episode.pages) ? episode.pages : [];
+    const map = getBookProgressMap();
+    const saved = Number(map[episode.id]);
+    if (!Number.isFinite(saved)) return 1;
+    return Math.min(Math.max(1, Math.floor(saved)), pages.length || 1);
+  }
+
+  function saveBookPage(episode, page) {
+    const map = getBookProgressMap();
+    map[episode.id] = page;
+    writeJSON(KEYS.bookProgress, map);
+  }
+
+  function bookToEpisode(book) {
+    const pages = (book.pages || []).slice().sort((a, b) => Number(a.page) - Number(b.page));
+    const images = pages.map((page) => page.image).filter(Boolean);
+    const textLength = pages.reduce((sum, page) => sum + String(page.text || "").length, 0);
+    const number = Number(book.episode) || 1;
+    return {
+      id: "ep" + String(number).padStart(2, "0"),
+      number,
+      title: book.title || "قسمت " + number,
+      summary: book.subtitle || "",
+      minutes: Math.max(3, Math.round(textLength / 450) + 1),
+      image: images[0] || "",
+      images,
+      imageAlt: book.title || "",
+      book: true,
+      pages,
+      challenge: book.challenge || null,
+      safety: book.safety || "",
+      closingQuestion: book.closingQuestion || "",
+      ageRange: book.ageRange || "",
+      source: "episode-01.json",
+    };
+  }
+
   function showToast(message) {
     if (!toastEl) return;
     toastEl.textContent = message;
@@ -209,30 +256,61 @@
 
   /* ---------- بارگذاری داده‌ها ---------- */
 
-  async function loadData() {
-    let data = null;
+  async function fetchJsonWithCache(url, key, validator) {
     try {
-      const response = await fetch(DATA_URL, { cache: "no-store" });
+      const response = await fetch(url, { cache: "no-store" });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const json = await response.json();
-      if (!json || !Array.isArray(json.episodes)) {
-        throw new Error("دادهٔ نامعتبر");
-      }
-      data = json;
-      writeJSON(KEYS.data, json);
+      if (!validator(json)) throw new Error("دادهٔ نامعتبر");
+      writeJSON(key, json);
+      return json;
     } catch (error) {
-      const cached = readJSON(KEYS.data, null);
-      if (cached && Array.isArray(cached.episodes)) {
-        data = cached;
-      } else {
-        throw error;
+      const cached = readJSON(key, null);
+      if (cached && validator(cached)) return cached;
+      throw error;
+    }
+  }
+
+  async function loadData() {
+    let episodesData = null;
+    let bookData = null;
+    let firstError = null;
+    try {
+      episodesData = await fetchJsonWithCache(DATA_URL, KEYS.data, (json) => json && Array.isArray(json.episodes));
+    } catch (error) {
+      firstError = error;
+    }
+    try {
+      bookData = await fetchJsonWithCache(
+        BOOK_URL,
+        KEYS.book,
+        (json) => json && Array.isArray(json.pages) && json.pages.length > 0
+      );
+    } catch (error) {
+      if (!firstError) firstError = error;
+    }
+    if (!episodesData && !bookData) {
+      throw firstError || new Error("داده در دسترس نیست");
+    }
+
+    const merged = [];
+    if (bookData) merged.push(bookToEpisode(bookData));
+    if (episodesData) {
+      for (const episode of episodesData.episodes) {
+        if (!merged.some((item) => item.id === episode.id)) merged.push(episode);
       }
     }
-    state.data = data;
-    state.series = data.series || {};
-    state.episodes = data.episodes
-      .slice()
-      .sort((a, b) => Number(a.number) - Number(b.number));
+
+    const defaultSeries = {
+      appName: "ماجراجویی روبو",
+      title: "ماجراجویی روبو و هوش مصنوعی",
+      tagline: "با روبو یاد بگیر چطور با هوش مصنوعی داستان بسازی، نقاشی کنی، معما طراحی کنی و جواب‌های ساختگی را تشخیص بدهی!",
+      totalEpisodes: 20,
+      ageRange: "۱۰ تا ۱۵ سال",
+    };
+    state.data = episodesData || { series: defaultSeries, episodes: [] };
+    state.series = Object.assign({}, defaultSeries, (episodesData && episodesData.series) || {});
+    state.episodes = merged.sort((a, b) => Number(a.number) - Number(b.number));
     state.loading = false;
     state.error = null;
   }
@@ -267,9 +345,16 @@
       const id = decodeURIComponent(route.slice("episode/".length));
       const episode = getEpisode(id);
       if (episode) {
-        view.innerHTML = renderEpisode(episode);
+        if (episode.book && Array.isArray(episode.pages) && episode.pages.length) {
+          state.book = { episodeId: episode.id, page: getSavedBookPage(episode), finished: false };
+          view.innerHTML = renderBookEpisode(episode);
+        } else {
+          state.book = null;
+          view.innerHTML = renderEpisode(episode);
+        }
         cacheEpisode(episode);
       } else {
+        state.book = null;
         view.innerHTML = renderNotFound();
       }
       nav = "episodes";
@@ -594,6 +679,127 @@
     return `<button class="btn btn--primary btn--lg btn--block" type="button" data-mark-read="${episode.id}">${ICONS.check} این قسمت را خواندم</button>`;
   }
 
+  function renderBookEpisode(episode) {
+    const pages = episode.pages || [];
+    const isRead = state.read.has(episode.id);
+    const current = state.book ? state.book.page : 1;
+    const finished = state.book ? state.book.finished : false;
+    return `
+      <div class="page book-page">
+        <a class="ep-back" href="#/episodes">${ICONS.arrow} همهٔ قسمت‌ها</a>
+        <header class="book-head">
+          <span class="ep-kicker">${ICONS.book} قسمت ${toFa(episode.number)} • کتاب مصور ${toFa(pages.length)} صفحه‌ای</span>
+          <h1 class="book-title">${esc(episode.title)}</h1>
+          ${episode.summary ? `<p class="book-subtitle">${esc(episode.summary)}</p>` : ""}
+          ${isRead ? `<span class="status-pill status-pill--read book-head__read">${ICONS.check} خوانده‌ای</span>` : ""}
+        </header>
+        <div id="book-reader">${bookPageHTML(episode, current, finished)}</div>
+      </div>`;
+  }
+
+  function bookPageHTML(episode, pageNum, finished) {
+    const pages = episode.pages || [];
+    const total = pages.length;
+    const isRead = state.read.has(episode.id);
+    if (!total) return "";
+
+    if (finished) {
+      const challenge = episode.challenge || {};
+      return `
+        <article class="book-sheet book-finish">
+          <div class="book-progress">
+            <div class="book-progress__row"><span>پایان کتاب • ${toFa(total)} صفحه خوانده شد</span><span>${toFa(100)}٪</span></div>
+            <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${total}" aria-label="پیشرفت کتاب"><i style="width:100%"></i></div>
+          </div>
+          <div class="book-done">
+            <span class="book-done__icon">${ICONS.check}</span>
+            <h2 class="book-done__title">آفرین! کتاب را تمام کردی.</h2>
+            <p class="book-done__text">قسمت ${toFa(episode.number)} خوانده شد و برای مطالعهٔ آفلاین ذخیره شد.</p>
+          </div>
+          ${
+            challenge.level1
+              ? `<section class="book-extra book-extra--challenge"><h3>${ICONS.challenge} چالش سطح ۱</h3><p>${esc(challenge.level1)}</p></section>`
+              : ""
+          }
+          ${
+            challenge.level2
+              ? `<section class="book-extra book-extra--challenge"><h3>${ICONS.challenge} چالش سطح ۲</h3><p>${esc(challenge.level2)}</p></section>`
+              : ""
+          }
+          ${
+            episode.safety
+              ? `<section class="book-extra book-extra--safety"><h3>${ICONS.shield} قانون ایمنی</h3><p>${esc(episode.safety)}</p></section>`
+              : ""
+          }
+          ${
+            episode.closingQuestion
+              ? `<section class="book-extra book-extra--question"><h3>${ICONS.bulb} سؤال پایانی</h3><p>${esc(episode.closingQuestion)}</p></section>`
+              : ""
+          }
+          <div class="book-controls book-controls--finish">
+            <button class="btn btn--ghost" type="button" data-book-prev>${ICONS.arrow}<span>بازگشت به صفحهٔ ${toFa(total)}</span></button>
+            <button class="btn btn--soft" type="button" data-book-restart>خواندن دوباره از صفحهٔ ۱</button>
+            <a class="btn btn--primary" href="#/episodes">همهٔ قسمت‌ها</a>
+          </div>
+        </article>`;
+    }
+
+    const pageIndex = pages.findIndex((item) => Number(item.page) === Number(pageNum));
+    const index = pageIndex >= 0 ? pageIndex : 0;
+    const page = pages[index];
+    const current = index + 1;
+    const percent = total ? Math.round((current / total) * 100) : 0;
+    const isFirst = current <= 1;
+    const isLast = current >= total;
+    return `
+      <article class="book-sheet">
+        <div class="book-progress">
+          <div class="book-progress__row"><span>صفحهٔ ${toFa(current)} از ${toFa(total)}</span><span>${toFa(percent)}٪</span></div>
+          <div class="progress-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="${current}" aria-label="پیشرفت کتاب"><i style="width:${percent}%"></i></div>
+        </div>
+        <figure class="book-figure">
+          <img class="book-img" src="${esc(page.image)}" alt="${esc(page.title || "")}" width="1200" height="800" />
+        </figure>
+        <div class="book-copy">
+          <h2 class="book-page-title">${esc(page.title)}</h2>
+          <p class="book-text">${esc(page.text)}</p>
+        </div>
+        <div class="book-controls">
+          <button class="btn btn--ghost" type="button" data-book-prev ${isFirst ? "disabled" : ""}>${ICONS.arrow}<span>صفحهٔ قبل</span></button>
+          <span class="book-page-num">${toFa(current)} از ${toFa(total)}</span>
+          ${
+            isLast
+              ? `<button class="btn btn--gold" type="button" data-book-finish>پایان کتاب و چالش‌ها ${ICONS.arrow}</button>`
+              : `<button class="btn btn--primary" type="button" data-book-next>صفحهٔ بعد ${ICONS.arrow}</button>`
+          }
+        </div>
+        ${isRead ? `<div class="book-read-note">${ICONS.check} این قسمت را خوانده‌ای</div>` : ""}
+      </article>`;
+  }
+
+  function updateBookView(episode) {
+    const host = document.getElementById("book-reader");
+    if (!host || !state.book) return;
+    host.innerHTML = bookPageHTML(episode, state.book.page, state.book.finished);
+    const header = document.querySelector(".book-head");
+    if (header && state.read.has(episode.id) && !header.querySelector(".book-head__read")) {
+      header.insertAdjacentHTML(
+        "beforeend",
+        `<span class="status-pill status-pill--read book-head__read">${ICONS.check} خوانده‌ای</span>`
+      );
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function markBookRead(episode) {
+    if (!state.read.has(episode.id)) {
+      state.read.add(episode.id);
+      writeJSON(KEYS.read, [...state.read]);
+    }
+    cacheEpisode(episode);
+    showToast("قسمت خوانده شد و برای مطالعهٔ آفلاین ذخیره شد ✓");
+  }
+
   function renderEpisode(episode) {
     const total = getPlannedTotal();
     const isRead = state.read.has(episode.id);
@@ -865,6 +1071,54 @@
         return;
       }
 
+      const bookPrev = target.closest("[data-book-prev]");
+      if (bookPrev && state.book) {
+        const episode = getEpisode(state.book.episodeId);
+        if (!episode) return;
+        if (state.book.finished) {
+          state.book.finished = false;
+          state.book.page = (episode.pages || []).length;
+        } else {
+          state.book.page = Math.max(1, state.book.page - 1);
+        }
+        saveBookPage(episode, state.book.page);
+        updateBookView(episode);
+        return;
+      }
+
+      const bookNext = target.closest("[data-book-next]");
+      if (bookNext && state.book) {
+        const episode = getEpisode(state.book.episodeId);
+        if (!episode) return;
+        state.book.page = Math.min((episode.pages || []).length, state.book.page + 1);
+        saveBookPage(episode, state.book.page);
+        updateBookView(episode);
+        return;
+      }
+
+      const bookFinish = target.closest("[data-book-finish]");
+      if (bookFinish && state.book) {
+        const episode = getEpisode(state.book.episodeId);
+        if (!episode) return;
+        state.book.finished = true;
+        state.book.page = (episode.pages || []).length;
+        saveBookPage(episode, state.book.page);
+        markBookRead(episode);
+        updateBookView(episode);
+        return;
+      }
+
+      const bookRestart = target.closest("[data-book-restart]");
+      if (bookRestart && state.book) {
+        const episode = getEpisode(state.book.episodeId);
+        if (!episode) return;
+        state.book.finished = false;
+        state.book.page = 1;
+        saveBookPage(episode, state.book.page);
+        updateBookView(episode);
+        return;
+      }
+
       const filterBtn = target.closest("[data-filter]");
       if (filterBtn) {
         state.filter = filterBtn.dataset.filter;
@@ -938,6 +1192,7 @@
             writeJSON(KEYS.offline, []);
             try {
               localStorage.removeItem(KEYS.data);
+              localStorage.removeItem(KEYS.book);
             } catch (error) {
               /* نادیده بگیر */
             }
