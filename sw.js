@@ -3,15 +3,15 @@
    پوستهٔ برنامه و محتوای خوانده‌شده را برای مطالعهٔ آفلاین نگه می‌دارد.
    ============================================================ */
 
-const SHELL_CACHE = "robo-shell-v7";
+const SHELL_CACHE = "robo-shell-v9";
 const CONTENT_CACHE = "robo-content-v1";
 
 const SHELL = [
   "./",
   "./index.html",
-  "./assets/styles.css?v=6",
+  "./assets/styles.css?v=8",
   "./assets/theme-cinematic.css?v=1",
-  "./assets/app.js?v=7",
+  "./assets/app.js?v=9",
   "./assets/fonts/Vazirmatn.woff2",
   "./assets/robo-hero.webp",
   "./assets/robo-mark.webp",
@@ -79,8 +79,9 @@ self.addEventListener("fetch", (event) => {
   }
 
   /* فایل‌های داده: اول شبکه (تازه)، بعد کش */
-  if (url.pathname.endsWith("/data/episodes.json") || url.pathname.endsWith("/data/episode-01.json")) {
-    const cacheKey = url.pathname.endsWith("/data/episode-01.json") ? "./data/episode-01.json" : "./data/episodes.json";
+  if (url.pathname.endsWith("/data/episodes.json") || /\/data\/episode-\d+\.json$/.test(url.pathname)) {
+    const fileName = url.pathname.split("/").pop();
+    const cacheKey = "./data/" + fileName;
     event.respondWith(
       (async () => {
         try {

@@ -6,16 +6,17 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.0.2";
+  const APP_VERSION = "1.0.4";
   const DATA_URL = "data/episodes.json";
-  const BOOK_URL = "data/episode-01.json";
+  const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json"];
   const CONTENT_CACHE = "robo-content-v1";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
     offline: "robo:offline",
     data: "robo:data-cache",
-    book: "robo:book-cache",
+    bookCache: "robo:book-cache:",
+    legacyBook: "robo:book-cache",
     bookProgress: "robo:book-progress",
     parent: "robo:parent-unlocked",
   };
@@ -132,8 +133,25 @@
     return digits ? parseInt(digits, 10) : NaN;
   }
 
+  function normalizeEpisodeId(value) {
+    let raw = String(value || "").trim();
+    try {
+      raw = decodeURIComponent(raw);
+    } catch (error) {
+      /* نادیده بگیر */
+    }
+    raw = raw.replace(/^#\/?/, "").replace(/^episode\//i, "").replace(/^episode[-_]/i, "").replace(/^ep[-_]?/i, "");
+    raw = raw.replace(/\.json$/i, "");
+    const digits = raw.replace(/[^0-9]/g, "");
+    if (!digits) return "";
+    const number = parseInt(digits, 10);
+    if (!Number.isFinite(number) || number < 1) return "";
+    return "ep" + String(number).padStart(2, "0");
+  }
+
   function getEpisode(id) {
-    return state.episodes.find((episode) => episode.id === id) || null;
+    const canonical = normalizeEpisodeId(id) || String(id || "");
+    return state.episodes.find((episode) => episode.id === canonical) || null;
   }
 
   function getPrevEpisode(episode) {
@@ -272,26 +290,28 @@
   }
 
   async function loadData() {
-    const [episodesResult, bookResult] = await Promise.allSettled([
+    const bookRequest = BOOK_URLS.map((url) =>
+      fetchJsonWithCache(url, KEYS.bookCache + url, (json) => json && Array.isArray(json.pages) && json.pages.length > 0)
+    );
+    const [episodesResult, ...bookResults] = await Promise.allSettled([
       fetchJsonWithCache(DATA_URL, KEYS.data, (json) => json && Array.isArray(json.episodes)),
-      fetchJsonWithCache(
-        BOOK_URL,
-        KEYS.book,
-        (json) => json && Array.isArray(json.pages) && json.pages.length > 0
-      ),
+      ...bookRequest,
     ]);
     const episodesData = episodesResult.status === "fulfilled" ? episodesResult.value : null;
-    const bookData = bookResult.status === "fulfilled" ? bookResult.value : null;
+    const books = bookResults
+      .filter((result) => result.status === "fulfilled" && result.value)
+      .map((result) => result.value);
     const firstError =
-      (episodesResult.status === "rejected" && episodesResult.reason) ||
-      (bookResult.status === "rejected" && bookResult.reason) ||
-      null;
-    if (!episodesData && !bookData) {
+      [episodesResult, ...bookResults].find((result) => result.status === "rejected")?.reason || null;
+    if (!episodesData && !books.length) {
       throw firstError || new Error("داده در دسترس نیست");
     }
 
     const merged = [];
-    if (bookData) merged.push(bookToEpisode(bookData));
+    for (const book of books) {
+      const episode = bookToEpisode(book);
+      if (!merged.some((item) => item.id === episode.id)) merged.push(episode);
+    }
     if (episodesData) {
       for (const episode of episodesData.episodes) {
         if (!merged.some((item) => item.id === episode.id)) merged.push(episode);
@@ -320,8 +340,16 @@
     });
   }
 
+  function renderLoadingState() {
+    view.innerHTML = `<div class="loading-screen"><img src="assets/robo-mark.webp" alt="" width="120" height="120" /><p>در حال آماده‌سازی ماجراجویی…</p></div>`;
+    updateNav("");
+  }
+
   function renderRoute() {
-    if (state.loading) return;
+    if (state.loading) {
+      renderLoadingState();
+      return;
+    }
     if (state.error) {
       view.innerHTML = errorHTML();
       updateNav("");
@@ -339,9 +367,12 @@
       view.innerHTML = renderEpisodes();
       nav = "episodes";
     } else if (route.indexOf("episode/") === 0) {
-      const id = decodeURIComponent(route.slice("episode/".length));
-      const episode = getEpisode(id);
+      const rawId = decodeURIComponent(route.slice("episode/".length));
+      const episode = getEpisode(rawId);
       if (episode) {
+        if (location.hash !== "#/episode/" + episode.id) {
+          history.replaceState(null, "", "#/episode/" + episode.id);
+        }
         if (episode.book && Array.isArray(episode.pages) && episode.pages.length) {
           state.book = { episodeId: episode.id, page: getSavedBookPage(episode), finished: false };
           view.innerHTML = renderBookEpisode(episode);
@@ -1189,7 +1220,10 @@
             writeJSON(KEYS.offline, []);
             try {
               localStorage.removeItem(KEYS.data);
-              localStorage.removeItem(KEYS.book);
+              localStorage.removeItem(KEYS.legacyBook);
+              Object.keys(localStorage)
+                .filter((key) => key.indexOf(KEYS.bookCache) === 0)
+                .forEach((key) => localStorage.removeItem(key));
             } catch (error) {
               /* نادیده بگیر */
             }

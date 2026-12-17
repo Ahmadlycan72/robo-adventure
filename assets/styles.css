@@ -290,7 +290,7 @@ button {
 .view {
   max-width: 1080px;
   margin: 0 auto;
-  padding: 22px 20px 120px;
+  padding: 22px 20px calc(140px + env(safe-area-inset-bottom, 0px));
   outline: none;
 }
 
@@ -1968,7 +1968,7 @@ button {
   position: fixed;
   right: 0;
   left: 0;
-  bottom: 14px;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   z-index: 50;
   width: min(430px, calc(100% - 24px));
   margin: 0 auto;
@@ -2142,7 +2142,7 @@ button {
     padding: 9px 16px;
   }
   .view {
-    padding: 16px 16px 118px;
+    padding: 16px 16px calc(150px + env(safe-area-inset-bottom, 0px));
   }
   .hero {
     min-height: 0;
@@ -2302,6 +2302,7 @@ button {
 
 /* ---------- صفحه‌خوان کتاب مصور ---------- */
 .book-page {
+  padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
   animation: page-in 0.35s var(--ease) both;
 }
 
@@ -2409,7 +2410,9 @@ button {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 20px;
+  margin-bottom: 8px;
   padding-top: 16px;
+  padding-bottom: 8px;
   border-top: 1px dashed var(--line-strong);
 }
 
@@ -2540,8 +2543,11 @@ button {
   .book-title {
     font-size: 1.5rem;
   }
+  .book-page {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
   .book-sheet {
-    padding: 13px 12px 16px;
+    padding: 13px 12px 18px;
     border-radius: 24px;
   }
   .book-figure {
