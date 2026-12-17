@@ -35,7 +35,7 @@ import android.widget.Toast;
  */
 public class MainActivity extends Activity {
 
-    private static final String BG_COLOR = "#0D0B24";
+    private static final String BG_COLOR = "#08071D";
     private static final String ACCENT_COLOR = "#27E0D0";
     private static final long SPLASH_MAX_MS = 15000L;
 

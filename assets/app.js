@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.0.0";
+  const APP_VERSION = "1.0.1";
   const DATA_URL = "data/episodes.json";
   const CONTENT_CACHE = "robo-content-v1";
   const KEYS = {

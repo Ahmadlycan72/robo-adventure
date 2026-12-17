@@ -2,8 +2,8 @@ plugins {
     id 'com.android.application'
 }
 
-def vCode = (project.findProperty("versionCode") ?: "1").toString().toInteger()
-def vName = (project.findProperty("versionName") ?: "1.0.0").toString()
+def vCode = (project.findProperty("versionCode") ?: "2").toString().toInteger()
+def vName = (project.findProperty("versionName") ?: "1.0.1").toString()
 def keystorePath = System.getenv("KEYSTORE_FILE")
 
 android {

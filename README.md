@@ -9,7 +9,7 @@
 | نام نمایشی | ماجراجویی روبو |
 | نام پکیج | `ir.ahmadlycan.roboadventure` |
 | حداقل اندروید | **۷.۰ (minSdk 24)** — targetSdk 34 |
-| نسخهٔ محلی فعلی | `versionName = 1.0.0` — `versionCode = 1` |
+| نسخهٔ محلی فعلی | `versionName = 1.0.1` — `versionCode = 2` |
 | لینک دانلود مستقیم APK (پس از انتشار) | https://github.com/Ahmadlycan72/robo-adventure/releases/latest/download/RoboAdventure.apk |
 | صفحهٔ وب (GitHub Pages) | https://ahmadlycan72.github.io/robo-adventure/ |
 | دادهٔ واقعی قسمت‌ها | `data/episodes.json` |
@@ -54,7 +54,7 @@
 
 ### ساخت محلی (نسخهٔ فعلی)
 
-APK نسخهٔ ۱.۰.۰ به‌صورت محلی با JDK 17، Gradle 8.9، Android SDK (compileSdk 35 / buildTools 35.0.1) و کیستور جدید ساخته و امضا شده است. مسیر خروجی محلی: `C:\Users\Royan\RoboAdventure-1.0.0.apk` (این فایل داخل مخزن نیست و `.gitignore` آن را نادیده می‌گیرد). حجم: `687,548` بایت (حدود ۶۷۱ کیلوبایت) — SHA-256: `55570a1854542431ce24ba313f4cd69e944fc5cf5aa6b3803ecd7e41affda00a` — اثر انگشت گواهی امضا: `7B:5F:7F:5F:DB:19:9D:91:41:B2:60:BC:90:F6:11:F2:61:98:C6:81:1C:3C:C0:BE:0C:2D:16:6B:DC:6F:1E:47`.
+APK نسخهٔ ۱.۰.۱ به‌صورت محلی با JDK 17، Gradle 8.9، Android SDK (compileSdk 35 / buildTools 35.0.1) و همان کیستور جدید ساخته و امضا شده است. آیکون لانچر و اسپلش‌اسکرین با `assets/robo-mark.webp` جدید (تم سینمایی) بازسازی شده‌اند. مسیر خروجی محلی: `C:\Users\Royan\RoboAdventure-1.0.1.apk` (این فایل داخل مخزن نیست و `.gitignore` آن را نادیده می‌گیرد). حجم: `1,436,116` بایت (حدود ۱٫۴ مگابایت) — SHA-256: `998dccaf41554f00fc4acb2e24caf62dd0f85819bc292f0cfb8e2a3c8144452e` — اثر انگشت گواهی امضا: `7B:5F:7F:5F:DB:19:9D:91:41:B2:60:BC:90:F6:11:F2:61:98:C6:81:1C:3C:C0:BE:0C:2D:16:6B:DC:6F:1E:47`.
 
 ### ساخت در GitHub Actions (فعلاً غیرفعال تا زمان تأیید)
 
@@ -79,10 +79,10 @@ APK نسخهٔ ۱.۰.۰ به‌صورت محلی با JDK 17، Gradle 8.9، Andr
 
 ## نصب روی گوشی و هشدار Google Play Protect
 
-1. فایل `RoboAdventure-1.0.0.apk` را روی گوشی اندروید کپی و باز کن (یا بعد از انتشار از لینک Releases دانلود کن).
+1. فایل `RoboAdventure-1.0.1.apk` را روی گوشی اندروید کپی و باز کن (یا بعد از انتشار از لینک Releases دانلود کن).
 2. اگر گوشی اجازهٔ «نصب از منابع نامشخص» یا «نصب برنامه‌های ناشناس» خواست، به فایل‌منیجر یا مرورگر اجازه بده.
 3. **هشدار Google Play Protect:** چون این نسخه از Google Play منتشر نشده و مستقیماً نصب می‌شود، ممکن است پیام «برنامهٔ ناشناس» یا هشدار Play Protect ببینی. اگر فایل را از منبع رسمی همین پروژه گرفته‌ای، گزینهٔ «Install anyway / نصب کن» را بزن. اگر Play Protect اجازه نداد، می‌توانی در تنظیمات Play Store اسکن را موقتاً برای این نصب غیرفعال کنی و بعد دوباره فعال کنی.
-4. برای اطمینان از سلامت فایل، هش SHA-256 آن را با `RoboAdventure-1.0.0.apk.sha256` (یا مقدار گزارش نهایی) مقایسه کن.
+4. برای اطمینان از سلامت فایل، هش SHA-256 آن را با `RoboAdventure-1.0.1.apk.sha256` (یا مقدار گزارش نهایی) مقایسه کن.
 
 فهرست کامل تست روی گوشی واقعی در `TESTING-ON-PHONE.md` آمده است.
 
@@ -96,9 +96,11 @@ assets/
   styles.css                استایل‌ها (فیروزه‌ای، بنفش، طلایی)
   app.js                    منطق وب‌اپ
   fonts/Vazirmatn.woff2     فونت فارسی (محلی، بدون CDN)
-  robo-hero.webp            تصویر هیرو
-  robo-mark.webp            نشان روبو
+  robo-hero.webp            تصویر هیرو (تم سینمایی)
+  robo-mark.webp            نشان روبو (تم سینمایی)
   robo-mascot.webp          روبو برای صفحه‌های خطا
+  robo-world.webp           پس‌زمینهٔ سینمایی
+  theme-cinematic.css       لایهٔ تم سینمایی
   episodes/                 تصاویر واقعی قسمت‌ها (فقط از کانال دانلود می‌شوند؛ فعلاً خالی)
   sample-episodes/          تصاویر آزمایشی طراحی (هرگز در اپ بارگذاری نمی‌شوند)
   icons/                    آیکون‌های PWA
