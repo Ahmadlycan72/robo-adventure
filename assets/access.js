@@ -6,7 +6,7 @@
   var LOCKED_TEXT = "با خرید یک‌بارهٔ فصل باز می‌شود";
   var COMING_SOON_TEXT = "خرید فصل به‌زودی فعال می‌شود";
   function episodeNumberFromHash(hash) {
-    var match = String(hash || "").match(/^#\/(?:episode|book)\/0*(\d+)(?:[/?#]|$)/);
+    var match = String(hash || "").match(/^#\/(?:episode|book)\/(?:ep|book-?)?0*(\d+)(?:[/?#]|$)/);
     return match ? parseInt(match[1], 10) : null;
   }
   function isLocked(number) { return number !== null && number > FREE_EPISODE_MAX; }
