@@ -1,7 +1,7 @@
 /* Chapter 1 access model: episodes 1-2 free; episode 3+ unlock with a one-time chapter purchase. No real payment yet, so no active buy button is created. Episode data is not changed here. */
 (function () {
   "use strict";
-  var FREE_EPISODE_MAX = 2;
+  var FREE_EPISODE_MAX = 999; // TEMPORARY unlock for review; restore to 2
   var CHAPTER_TITLE = "جزیره‌های شناور";
   var LOCKED_TEXT = "با خرید یک‌بارهٔ فصل باز می‌شود";
   var COMING_SOON_TEXT = "خرید فصل به‌زودی فعال می‌شود";
@@ -29,6 +29,7 @@
     return card;
   }
   function insertAccessCard(view) {
+    return; // TEMPORARY
     var hash = window.location.hash;
     var onListPage = hash === "" || hash === "#/" || hash === "#/episodes";
     if (!onListPage || view.querySelector(".access-card")) return;
@@ -79,7 +80,7 @@
       if (number === null) return;
       link.dataset.accessApplied = "1";
       if (isLocked(number)) lockLink(link);
-      else if (link.classList.contains("ep-card") || link.classList.contains("ep-row")) addBadge(link, "access-badge--free", "رایگان");
+      else if (link.classList.contains("ep-card") || link.classList.contains("ep-row")) addBadge(link, "access-badge--free", number > 2 ? "موقتا باز برای بررسی" : "رایگان");
     });
   }
   var scheduled = false;
