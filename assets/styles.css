@@ -2658,3 +2658,52 @@ a.is-locked {
   color: var(--gold);
   line-height: 1.8;
 }
+
+
+/* ---------- کارت فصل در صفحهٔ اصلی ---------- */
+.season-entry { margin-top: 28px; }
+.season-card {
+  display: grid;
+  grid-template-columns: minmax(240px, 42%) 1fr;
+  overflow: hidden;
+  border-radius: 28px;
+  background: linear-gradient(145deg, rgba(34, 27, 85, 0.96), rgba(18, 15, 50, 0.96));
+  border: 1px solid rgba(39, 224, 208, 0.38);
+  box-shadow: var(--shadow-soft);
+  transition: transform 0.25s var(--ease), border-color 0.25s, box-shadow 0.25s;
+}
+.season-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(255, 209, 92, 0.65);
+  box-shadow: 0 26px 48px -24px rgba(0, 0, 0, 0.9);
+}
+.season-card__cover { position: relative; min-height: 230px; overflow: hidden; }
+.season-card__cover img { width: 100%; height: 100%; min-height: 230px; object-fit: cover; }
+.season-card__badge {
+  position: absolute; top: 16px; inset-inline-start: 16px;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 7px 14px; border-radius: 999px;
+  background: linear-gradient(135deg, #ffe58f, var(--gold) 45%, var(--gold-2));
+  color: #2a1702; font-size: 0.82rem; font-weight: 900;
+  box-shadow: 0 12px 24px -12px rgba(245, 166, 35, 0.85);
+}
+.season-card__badge svg { width: 17px; height: 17px; }
+.season-card__body { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 28px; }
+.season-card__title { font-size: 1.55rem; line-height: 1.6; font-weight: 900; color: #fff; }
+.season-card__summary { color: var(--muted); font-size: 0.94rem; line-height: 2; }
+.season-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 4px; color: #d9d5f7; font-size: 0.82rem; font-weight: 700; }
+.season-card__meta span { display: inline-flex; align-items: center; gap: 6px; }
+.season-card__meta svg { width: 17px; height: 17px; color: var(--gold); }
+.season-card__open { margin-inline-start: auto; color: var(--turquoise); font-weight: 900; }
+.ep-row--coming { opacity: 0.72; cursor: default; }
+.ep-row__thumb--coming {
+  display: grid; place-items: center;
+  background: linear-gradient(145deg, rgba(123, 77, 255, 0.32), rgba(39, 224, 208, 0.16));
+}
+@media (max-width: 720px) {
+  .season-card { grid-template-columns: 1fr; }
+  .season-card__cover, .season-card__cover img { min-height: 190px; }
+  .season-card__body { padding: 22px; }
+  .season-card__title { font-size: 1.3rem; }
+  .season-card__open { margin-inline-start: 0; }
+}

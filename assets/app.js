@@ -6,10 +6,10 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.8.0";
+  const APP_VERSION = "1.9.0";
   const DATA_URL = "data/episodes.json";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json"];
-  const CONTENT_CACHE = "robo-content-v20";
+  const CONTENT_CACHE = "robo-content-v21";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -363,7 +363,7 @@
     if (route === "") {
       view.innerHTML = renderHome();
       nav = "home";
-    } else if (route === "episodes") {
+    } else if (route === "season/1" || route === "episodes") {
       view.innerHTML = renderEpisodes();
       nav = "episodes";
     } else if (route.indexOf("episode/") === 0) {
@@ -409,15 +409,15 @@
     const nextEpisode = episodes.find((episode) => !state.read.has(episode.id)) || null;
     const allAvailableRead = available > 0 && readCount === available;
     const fullyComplete = allAvailableRead && available >= total;
-    const startHref = nextEpisode ? `#/episode/${nextEpisode.id}` : "#/episodes";
+    const startHref = "#/season/1";
     const startLabel =
       available === 0
-        ? "مشاهدهٔ وضعیت قسمت‌ها"
+        ? "مشاهدهٔ فصل اول"
         : readCount === 0
-          ? "شروع ماجراجویی"
+          ? "شروع فصل اول"
           : nextEpisode
-            ? "ادامهٔ ماجراجویی"
-            : "مرور دوبارهٔ قسمت‌ها";
+            ? "ادامهٔ فصل اول"
+            : "مرور دوبارهٔ فصل اول";
     const series = state.series;
     const dots = Array.from({ length: total }, (_, index) => {
       const number = index + 1;
@@ -444,26 +444,16 @@
     } else if (nextEpisode) {
       sideHTML = `<span class="progress-card__next-label">قسمت بعدی برای تو</span>
         <span class="progress-card__next-title">${esc(nextEpisode.title)}</span>
-        <a class="btn btn--gold btn--sm" href="#/episode/${nextEpisode.id}">بریم به این قسمت ${ICONS.arrow}</a>`;
+        <a class="btn btn--gold btn--sm" href="#/season/1">دیدن قسمت‌های فصل اول ${ICONS.arrow}</a>`;
     } else if (fullyComplete) {
       sideHTML = `<span class="progress-card__next-label">ماجراجویی کامل شد</span>
         <span class="progress-card__next-title">همهٔ ${toFa(total)} قسمت را خوانده‌ای!</span>
-        <a class="btn btn--gold btn--sm" href="#/episodes">مرور قسمت‌ها</a>`;
+        <a class="btn btn--gold btn--sm" href="#/season/1">مرور فصل اول</a>`;
     } else {
       sideHTML = `<span class="progress-card__next-label">قسمت‌های بعدی</span>
         <span class="progress-card__next-title">همهٔ قسمت‌های منتشرشده را خوانده‌ای؛ قسمت‌های بعدی به‌زودی اضافه می‌شوند.</span>
-        <a class="btn btn--gold btn--sm" href="#/episodes">مرور قسمت‌ها</a>`;
+        <a class="btn btn--gold btn--sm" href="#/season/1">مرور فصل اول</a>`;
     }
-
-    const preview = available
-      ? episodes.slice(0, 4).map(epCardHTML).join("")
-      : `<div class="empty-state">هنوز قسمتی از مجموعهٔ «ماجراجویی روبو و هوش مصنوعی» از کانال منتشر نشده است. به‌محض انتشار، قسمت‌های واقعی همراه با متن و تصویر خودشان همین‌جا نمایش داده می‌شوند.</div>`;
-    const previewSub =
-      available === 0
-        ? "در انتظار انتشار قسمت‌های واقعی از کانال"
-        : available >= 4
-          ? "چهار قسمت اول ماجراجویی روبو"
-          : "قسمت‌های منتشرشدهٔ ماجراجویی روبو";
 
     return `
       <div class="page page--home">
@@ -481,9 +471,33 @@
             </div>
             <div class="hero__actions">
               <a class="btn btn--primary btn--lg" href="${startHref}">${ICONS.spark} ${startLabel}</a>
-              <a class="btn btn--ghost btn--lg" href="#/episodes">دیدن همهٔ قسمت‌ها</a>
+              <a class="btn btn--ghost btn--lg" href="#/season/1">فصل اول: جزیره‌های شناور</a>
             </div>
           </div>
+        </section>
+
+        <section class="section season-entry" aria-label="فصل‌های ماجراجویی روبو">
+          <div class="section__head">
+            <div>
+              <h2 class="section__title">فصل‌های ماجراجویی</h2>
+              <p class="section__sub">برای دیدن قسمت‌ها، وارد فصل شو.</p>
+            </div>
+          </div>
+          <a class="season-card" href="#/season/1" aria-label="فصل اول، جزیره‌های شناور، مشاهدهٔ هر ۲۰ قسمت">
+            <span class="season-card__cover">
+              <img src="assets/robo-world.webp" alt="دنیای جزیره‌های شناور روبو" loading="lazy" width="960" height="540" />
+              <span class="season-card__badge">${ICONS.book} فصل ۱</span>
+            </span>
+            <span class="season-card__body">
+              <strong class="season-card__title">فصل اول: جزیره‌های شناور</strong>
+              <span class="season-card__summary">هر ${toFa(total)} قسمت ماجراجویی روبو و هوش مصنوعی در این فصل کنار هم هستند.</span>
+              <span class="season-card__meta">
+                <span>${ICONS.book} ${toFa(available)} از ${toFa(total)} قسمت منتشر شده</span>
+                <span>${ICONS.check} ${toFa(readCount)} قسمت خوانده‌ای</span>
+                <span class="season-card__open">مشاهدهٔ قسمت‌ها ${ICONS.arrow}</span>
+              </span>
+            </span>
+          </a>
         </section>
 
         <section class="progress-card" aria-label="پیشرفت مطالعه">
@@ -520,16 +534,6 @@
           </div>
         </section>
 
-        <section class="section">
-          <div class="section__head">
-            <div>
-              <h2 class="section__title">از اینجا شروع کن</h2>
-              <p class="section__sub">${previewSub}</p>
-            </div>
-            <a class="section__link" href="#/episodes">دیدن همهٔ قسمت‌ها ${ICONS.arrow}</a>
-          </div>
-          <div class="ep-grid">${preview}</div>
-        </section>
       </div>`;
   }
 
@@ -562,9 +566,13 @@
     const total = getPlannedTotal();
     const readCount = episodes.filter((episode) => state.read.has(episode.id)).length;
     const percent = total ? Math.min(100, Math.round((readCount / total) * 100)) : 0;
-    const filtered = episodes.filter((episode) => {
-      if (state.filter === "read") return state.read.has(episode.id);
-      if (state.filter === "unread") return !state.read.has(episode.id);
+    const seasonSlots = Array.from({ length: total }, (_, index) => {
+      const number = index + 1;
+      return episodes.find((episode) => Number(episode.number) === number) || { number, comingSoon: true };
+    });
+    const filtered = seasonSlots.filter((episode) => {
+      if (state.filter === "read") return !episode.comingSoon && state.read.has(episode.id);
+      if (state.filter === "unread") return !episode.comingSoon && !state.read.has(episode.id);
       return true;
     });
 
@@ -572,7 +580,7 @@
     if (available === 0) {
       listHTML = `<div class="empty-state">هنوز هیچ قسمتی از مجموعهٔ روبو از کانال منتشر نشده است. به‌محض انتشار، قسمت‌های واقعی با متن و تصویر خودشان همین‌جا نمایش داده می‌شوند.</div>`;
     } else if (filtered.length) {
-      listHTML = filtered.map(epRowHTML).join("");
+      listHTML = filtered.map((episode) => episode.comingSoon ? comingSoonRowHTML(episode.number) : epRowHTML(episode)).join("");
     } else {
       listHTML = `<div class="empty-state">${state.filter === "read" ? "هنوز هیچ قسمتی را نخوانده‌ای. از قسمت اول شروع کن!" : "همهٔ قسمت‌ها را خوانده‌ای! 🎉"}</div>`;
     }
@@ -592,9 +600,9 @@
       <div class="page page--episodes" id="episodes-page">
         <div class="page-head">
           <div>
-            <p class="eyebrow">${ICONS.book} کتابخانهٔ ماجراجویی</p>
-            <h1>همهٔ قسمت‌ها</h1>
-            <p>قسمت‌ها به ترتیب شماره چیده شده‌اند و متن و تصویر آن‌ها همان محتوای منتشرشده در کانال است.</p>
+            <p class="eyebrow">${ICONS.book} فصل ۱ از ماجراجویی روبو</p>
+            <h1>فصل اول: جزیره‌های شناور</h1>
+            <p>هر ۲۰ قسمت فصل اول اینجاست؛ قسمت‌های منتشرشده را می‌توانی بخوانی و قسمت‌های بعدی هم به همین فهرست اضافه می‌شوند.</p>
           </div>
           <div class="mini-progress" aria-label="پیشرفت مطالعه">
             <div class="mini-progress__row"><span>${toFa(readCount)} از ${toFa(total)} قسمت</span><span>${toFa(percent)}٪</span></div>
@@ -603,6 +611,20 @@
         </div>
         ${available ? `<div class="filters" role="group" aria-label="فیلتر قسمت‌ها">${filters}</div>` : ""}
         <div class="ep-list">${listHTML}</div>
+      </div>`;
+  }
+
+  function comingSoonRowHTML(number) {
+    return `
+      <div class="ep-row ep-row--coming" aria-label="قسمت ${toFa(number)}، به‌زودی منتشر می‌شود">
+        <span class="ep-row__thumb ep-row__thumb--coming">
+          <span class="ep-row__num">${toFa(number)}</span>
+        </span>
+        <span class="ep-row__body">
+          <strong class="ep-row__title">قسمت ${toFa(number)}</strong>
+          <span class="ep-row__summary">این قسمت هنوز منتشر نشده و به‌زودی به فصل اول اضافه می‌شود.</span>
+          <span class="ep-row__meta"><span class="status-pill">${ICONS.clock} به‌زودی</span></span>
+        </span>
       </div>`;
   }
 
@@ -700,7 +722,7 @@
           ${
             next
               ? `<a class="btn btn--primary" href="#/episode/${next.id}">قسمت بعدی ${ICONS.arrow}</a>`
-              : `<a class="btn btn--gold" href="#/episodes">دیدن همهٔ قسمت‌ها</a>`
+              : `<a class="btn btn--gold" href="#/season/1">بازگشت به فصل اول</a>`
           }
         </div>`;
     }
@@ -714,7 +736,7 @@
     const finished = state.book ? state.book.finished : false;
     return `
       <div class="page book-page">
-        <a class="ep-back" href="#/episodes">${ICONS.arrow} همهٔ قسمت‌ها</a>
+        <a class="ep-back" href="#/season/1">${ICONS.arrow} فصل اول</a>
         <header class="book-head">
           <span class="ep-kicker">${ICONS.book} قسمت ${toFa(episode.number)} • کتاب مصور ${toFa(pages.length)} صفحه‌ای</span>
           <h1 class="book-title">${esc(episode.title)}</h1>
@@ -767,7 +789,7 @@
           <div class="book-controls book-controls--finish">
             <button class="btn btn--ghost" type="button" data-book-prev>${ICONS.arrow}<span>بازگشت به صفحهٔ ${toFa(total)}</span></button>
             <button class="btn btn--soft" type="button" data-book-restart>خواندن دوباره از صفحهٔ ۱</button>
-            <a class="btn btn--primary" href="#/episodes">همهٔ قسمت‌ها</a>
+            <a class="btn btn--primary" href="#/season/1">فصل اول</a>
           </div>
         </article>`;
     }
@@ -870,7 +892,7 @@
 
     return `
       <div class="page episode">
-        <a class="ep-back" href="#/episodes">${ICONS.arrow} همهٔ قسمت‌ها</a>
+        <a class="ep-back" href="#/season/1">${ICONS.arrow} فصل اول</a>
         <div class="ep-hero">
           ${heroImage ? `<img class="ep-hero__img" src="${esc(heroImage)}" alt="${esc(episode.imageAlt || episode.title)}" width="1280" height="800" />` : ""}
           <div class="ep-hero__overlay"></div>
