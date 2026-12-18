@@ -8,8 +8,8 @@
 
   const APP_VERSION = "1.0.9";
   const DATA_URL = "data/episodes.json";
-  const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json"];
-  const CONTENT_CACHE = "robo-content-v11";
+  const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json"];
+  const CONTENT_CACHE = "robo-content-v12";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
