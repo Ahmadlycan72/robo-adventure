@@ -3,15 +3,15 @@
    پوستهٔ برنامه و محتوای خوانده‌شده را برای مطالعهٔ آفلاین نگه می‌دارد.
    ============================================================ */
 
-const SHELL_CACHE = "robo-shell-v23";
-const CONTENT_CACHE = "robo-content-v12";
+const SHELL_CACHE = "robo-shell-v24";
+const CONTENT_CACHE = "robo-content-v13";
 
 const SHELL = [
   "./",
   "./index.html",
   "./assets/styles.css?v=9",
   "./assets/theme-cinematic.css?v=1",
-  "./assets/app.js?v=22",
+  "./assets/app.js?v=23",
    "./assets/access.js?v=3",
    "./assets/auth.js?v=1",
   "./assets/fonts/Vazirmatn.woff2",
@@ -28,7 +28,7 @@ const SHELL = [
    "./data/episode-03.json",
    "./data/episode-04.json",
    "./data/episode-05.json",
-   "./data/episode-06.json", "./data/episode-07.json", "./data/episode-08.json", "./data/episode-09.json",
+   "./data/episode-06.json", "./data/episode-07.json", "./data/episode-08.json", "./data/episode-09.json", "./data/episode-10.json",
 ];
 
 self.addEventListener("install", (event) => {
