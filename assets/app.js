@@ -9,7 +9,7 @@
   const APP_VERSION = "1.0.9";
   const DATA_URL = "data/episodes.json";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json"];
-  const CONTENT_CACHE = "robo-content-v8";
+  const CONTENT_CACHE = "robo-content-v9";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -211,7 +211,7 @@
       pages,
       challenge: book.challenge || null,
       safety: book.safety || "",
-      closingQuestion: book.closingQuestion || "",       learningGoal: book.learningGoal || "",       comprehensionCheck: book.comprehensionCheck || null,       successCriteria: book.successCriteria || "",       deeperLook: book.deeperLook || "",
+      closingQuestion: book.closingQuestion || "",       learningGoal: book.learningGoal || "",       comprehensionCheck: book.comprehensionCheck || null,       successCriteria: book.successCriteria || "",       deeperLook: book.deeperLook || "", recap: book.recap || "", readingMinutes: book.readingMinutes || null, readingTimeLabel: book.readingTimeLabel || "", challengeMinutes: book.challengeMinutes || null, parentNote: book.parentNote || "",
       ageRange: book.ageRange || "",
       source: "episode-01.json",
     };
@@ -725,7 +725,7 @@
       </div>`;
   }
 
-  function learningSectionsHTML(episode) { const check = episode.comprehensionCheck || {}; const section = (title, body) => body ? `<section class="book-extra book-extra--learning"><h3>${title}</h3>${body}</section>` : ""; return [section("هدف یادگیری", episode.learningGoal ? `<p>${esc(episode.learningGoal)}</p>` : ""), section("سنجش فهم", check.question ? `<p>${esc(check.question)}</p>${check.answer ? `<details class="learning-answer"><summary>نمایش پاسخ</summary><p>${esc(check.answer)}</p></details>` : ""}` : ""), section("معیار موفقیت", episode.successCriteria ? `<p>${esc(episode.successCriteria)}</p>` : ""), section("عمیق‌تر ببین", episode.deeperLook ? `<p>${esc(episode.deeperLook)}</p>` : "")].join(""); }  function bookPageHTML(episode, pageNum, finished) {
+  function episodeIntroHTML(episode) { const cm = episode.challengeMinutes || {}; const times = [episode.readingTimeLabel || (episode.readingMinutes ? `خواندن: حدود ${toFa(episode.readingMinutes)} دقیقه` : ""), cm.level1 ? `چالش سطح ۱: ${toFa(cm.level1)} دقیقه` : "", cm.level2 ? `چالش سطح ۲: ${toFa(cm.level2)} دقیقه` : ""].filter(Boolean); return `${episode.recap ? `<section class="book-extra book-extra--recap"><h3>یادآوری</h3><p>${esc(episode.recap)}</p></section>` : ""}${times.length ? `<p class="book-times">${times.map((t) => esc(t)).join(" • ")}</p>` : ""}`; } function learningSectionsHTML(episode) { const check = episode.comprehensionCheck || {}; const section = (title, body) => body ? `<section class="book-extra book-extra--learning"><h3>${title}</h3>${body}</section>` : ""; return [section("هدف یادگیری", episode.learningGoal ? `<p>${esc(episode.learningGoal)}</p>` : ""), section("سنجش فهم", check.question ? `<p>${esc(check.question)}</p>${check.answer ? `<details class="learning-answer"><summary>نمایش پاسخ</summary><p>${esc(check.answer)}</p></details>` : ""}` : ""), section("معیار موفقیت", episode.successCriteria ? `<p>${esc(episode.successCriteria)}</p>` : ""), section("عمیق‌تر ببین", episode.deeperLook ? `<p>${esc(episode.deeperLook)}</p>` : ""), section("نکته برای والدین", episode.parentNote ? `<p>${esc(episode.parentNote)}</p>` : "")].join(""); }  function bookPageHTML(episode, pageNum, finished) {
     const pages = episode.pages || [];
     const total = pages.length;
     const isRead = state.read.has(episode.id);
@@ -780,13 +780,13 @@
     const isFirst = current <= 1;
     const isLast = current >= total;
     return `
-      <article class="book-sheet">
+      ${current <= 1 ? episodeIntroHTML(episode) : ""}<article class="book-sheet">
         <div class="book-progress">
           <div class="book-progress__row"><span>صفحهٔ ${toFa(current)} از ${toFa(total)}</span><span>${toFa(percent)}٪</span></div>
           <div class="progress-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="${current}" aria-label="پیشرفت کتاب"><i style="width:${percent}%"></i></div>
         </div>
         <figure class="book-figure">
-          <img class="book-img" src="${esc(page.image)}" alt="${esc(page.title || "")}" width="1200" height="800" />
+          <img class="book-img" src="${esc(page.image)}" alt="${esc(page.altText || page.title || "")}" width="1200" height="800" />
         </figure>
         <div class="book-copy">
           <h2 class="book-page-title">${esc(page.title)}</h2>
