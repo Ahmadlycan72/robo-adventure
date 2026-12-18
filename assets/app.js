@@ -6,10 +6,10 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.9.1";
+  const APP_VERSION = "1.9.3";
   const DATA_URL = "data/episodes.json";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json"];
-  const CONTENT_CACHE = "robo-content-v22";
+  const CONTENT_CACHE = "robo-content-v24";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -447,9 +447,9 @@
 
     return `
       <div class="page page--home">
-        <section class="hero" aria-label="ماجراجویی روبو و هوش مصنوعی">
-          <h1 class="hero__sr-title">ماجراجویی روبو و هوش مصنوعی</h1>
-          <img class="hero__image" src="assets/robo-main-banner.webp" alt="روبوی قسمت اول، سارا و کیان رو به جزیره‌های شناور و دنیای هوش مصنوعی؛ ماجراجویی روبو و هوش مصنوعی، داستان، تصویر و چالش برای ۱۰ تا ۱۵ سال" width="2048" height="1152" fetchpriority="high" />
+        <section class="hero" aria-label="ماجراجویی‌های روبو">
+          <h1 class="hero__sr-title">ماجراجویی‌های روبو</h1>
+          <img class="hero__image" src="assets/robo-main-banner.webp?v=3" alt="روبوی قسمت اول، سارا و کیان رو به جزیره‌های شناور و دنیای هوش مصنوعی؛ ماجراجویی‌های روبو، داستان، تصویر و چالش برای ۱۰ تا ۱۵ سال" width="2048" height="1152" fetchpriority="high" />
         </section>
 
         <section class="section season-entry" aria-label="فصل‌های ماجراجویی روبو">
