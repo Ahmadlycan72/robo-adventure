@@ -755,7 +755,7 @@
               : ""
           }
           ${
-            episode.safety
+            learningSectionsHTML(episode)} ${episode.safety
               ? `<section class="book-extra book-extra--safety"><h3>${ICONS.shield} قانون ایمنی</h3><p>${esc(episode.safety)}</p></section>`
               : ""
           }
