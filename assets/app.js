@@ -9,7 +9,7 @@
   const APP_VERSION = "1.0.9";
   const DATA_URL = "data/episodes.json";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json"];
-  const CONTENT_CACHE = "robo-content-v7";
+  const CONTENT_CACHE = "robo-content-v8";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -211,7 +211,7 @@
       pages,
       challenge: book.challenge || null,
       safety: book.safety || "",
-      closingQuestion: book.closingQuestion || "",
+      closingQuestion: book.closingQuestion || "",       learningGoal: book.learningGoal || "",       comprehensionCheck: book.comprehensionCheck || null,       successCriteria: book.successCriteria || "",       deeperLook: book.deeperLook || "",
       ageRange: book.ageRange || "",
       source: "episode-01.json",
     };
@@ -725,7 +725,7 @@
       </div>`;
   }
 
-  function bookPageHTML(episode, pageNum, finished) {
+  function learningSectionsHTML(episode) { const check = episode.comprehensionCheck || {}; const section = (title, body) => body ? `<section class="book-extra book-extra--learning"><h3>${title}</h3>${body}</section>` : ""; return [section("هدف یادگیری", episode.learningGoal ? `<p>${esc(episode.learningGoal)}</p>` : ""), section("سنجش فهم", check.question ? `<p>${esc(check.question)}</p>${check.answer ? `<details class="learning-answer"><summary>نمایش پاسخ</summary><p>${esc(check.answer)}</p></details>` : ""}` : ""), section("معیار موفقیت", episode.successCriteria ? `<p>${esc(episode.successCriteria)}</p>` : ""), section("عمیق‌تر ببین", episode.deeperLook ? `<p>${esc(episode.deeperLook)}</p>` : "")].join(""); }  function bookPageHTML(episode, pageNum, finished) {
     const pages = episode.pages || [];
     const total = pages.length;
     const isRead = state.read.has(episode.id);
