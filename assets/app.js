@@ -6,10 +6,10 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.4.0";
+  const APP_VERSION = "1.5.0";
   const DATA_URL = "data/episodes.json";
-  const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json"];
-  const CONTENT_CACHE = "robo-content-v16";
+  const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json"];
+  const CONTENT_CACHE = "robo-content-v17";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
