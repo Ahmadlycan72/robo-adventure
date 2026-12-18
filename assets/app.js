@@ -6,10 +6,10 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.9.0";
+  const APP_VERSION = "1.9.1";
   const DATA_URL = "data/episodes.json";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json"];
-  const CONTENT_CACHE = "robo-content-v21";
+  const CONTENT_CACHE = "robo-content-v22";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -409,16 +409,6 @@
     const nextEpisode = episodes.find((episode) => !state.read.has(episode.id)) || null;
     const allAvailableRead = available > 0 && readCount === available;
     const fullyComplete = allAvailableRead && available >= total;
-    const startHref = "#/season/1";
-    const startLabel =
-      available === 0
-        ? "مشاهدهٔ فصل اول"
-        : readCount === 0
-          ? "شروع فصل اول"
-          : nextEpisode
-            ? "ادامهٔ فصل اول"
-            : "مرور دوبارهٔ فصل اول";
-    const series = state.series;
     const dots = Array.from({ length: total }, (_, index) => {
       const number = index + 1;
       const episode = episodes.find((item) => Number(item.number) === number);
@@ -458,22 +448,8 @@
     return `
       <div class="page page--home">
         <section class="hero" aria-label="ماجراجویی روبو و هوش مصنوعی">
-          <div class="hero__bg" role="img" aria-label="روبو، روبوی کوچک و دوستانه با بدن فیروزه‌ای و شال بنفش، در حال دست تکان دادن"></div>
-          <div class="hero__overlay"></div>
-          <div class="hero__content">
-            <span class="hero__badge">${ICONS.spark} مجموعهٔ ${toFa(total)} قسمتی</span>
-            <h1 class="hero__title">ماجراجویی روبو<br /><span>و هوش مصنوعی</span></h1>
-            <p class="hero__lead">${esc(series.tagline || "با روبو یاد بگیر چطور با هوش مصنوعی داستان بسازی، نقاشی کنی، معما طراحی کنی و جواب‌های ساختگی را تشخیص بدهی!")}</p>
-            <div class="hero__chips">
-              <span class="chip">${ICONS.spark} ${esc(series.ageRange || "۱۰ تا ۱۵ سال")}</span>
-              <span class="chip">${ICONS.book} داستان، نقاشی و معما</span>
-              <span class="chip">${ICONS.challenge} چالش دو سطحی</span>
-            </div>
-            <div class="hero__actions">
-              <a class="btn btn--primary btn--lg" href="${startHref}">${ICONS.spark} ${startLabel}</a>
-              <a class="btn btn--ghost btn--lg" href="#/season/1">فصل اول: جزیره‌های شناور</a>
-            </div>
-          </div>
+          <h1 class="hero__sr-title">ماجراجویی روبو و هوش مصنوعی</h1>
+          <img class="hero__image" src="assets/robo-main-banner.webp" alt="روبوی قسمت اول، سارا و کیان رو به جزیره‌های شناور و دنیای هوش مصنوعی؛ ماجراجویی روبو و هوش مصنوعی، داستان، تصویر و چالش برای ۱۰ تا ۱۵ سال" width="2048" height="1152" fetchpriority="high" />
         </section>
 
         <section class="section season-entry" aria-label="فصل‌های ماجراجویی روبو">
