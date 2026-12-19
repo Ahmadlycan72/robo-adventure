@@ -6,9 +6,9 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.27.0";
+  const APP_VERSION = "1.28.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v43";
+  const CONTENT_CACHE = "robo-content-v44";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -950,6 +950,9 @@
         view.innerHTML = renderNotFound();
       }
       nav = "episodes";
+    } else if (["daily", "labs", "workshop", "badges", "progress", "about"].indexOf(route) !== -1) {
+      view.innerHTML = renderSectionPage(route);
+      nav = "home";
     } else if (route === "parents") {
       view.innerHTML = renderParents();
       nav = "parents";
@@ -1445,8 +1448,11 @@
         </div>`;
   }
 
-  function renderHome() {
-    const episodes = state.episodes;
+  function sectionBackHTML() {
+    return `<a class="section-back" href="#/">→ صفحه اصلی</a>`;
+  }
+
+  function progressHTML(episodes) {
     const available = episodes.length;
     const total = getPlannedTotal();
     const readCount = episodes.filter((episode) => state.read.has(episode.id)).length;
@@ -1460,7 +1466,6 @@
       const isRead = episode && state.read.has(episode.id);
       return `<span class="${isRead ? "is-read" : ""}" title="قسمت ${toFa(number)}"></span>`;
     }).join("");
-
     let progressSub;
     if (available === 0) {
       progressSub = "قسمت‌ها در حال بارگذاری‌اند؛ اگر نیامدند، اتصال اینترنت را بررسی کن.";
@@ -1471,7 +1476,6 @@
     } else {
       progressSub = `${toFa(readCount)} از ${toFa(total)} قسمت را خوانده‌ای.`;
     }
-
     let sideHTML;
     if (available === 0) {
       sideHTML = `<span class="progress-card__next-label">فصل اول</span>
@@ -1490,40 +1494,7 @@
         <span class="progress-card__next-title">همهٔ قسمت‌های در دسترس را خوانده‌ای؛ هر ۲۰ قسمت فصل اول منتشر شده‌اند.</span>
         <a class="btn btn--gold btn--sm" href="#/season/1">مرور فصل اول</a>`;
     }
-
     return `
-      <div class="page page--home">
-        <section class="hero" aria-label="ماجراجویی‌های روبو">
-          <h1 class="hero__sr-title">ماجراجویی‌های روبو</h1>
-          <img class="hero__image" src="assets/robo-main-banner.webp?v=3" alt="روبوی قسمت اول، سارا و کیان رو به جزیره‌های شناور و دنیای هوش مصنوعی؛ ماجراجویی‌های روبو، داستان، تصویر و چالش برای ۱۰ تا ۱۵ سال" width="2048" height="1152" fetchpriority="high" />
-        </section>
-
-        ${trustPillsHTML()}
-
-        <section class="section season-entry" aria-label="فصل‌های ماجراجویی‌های روبو">
-          <div class="section__head">
-            <div>
-              <h2 class="section__title">فصل‌های ماجراجویی</h2>
-              <p class="section__sub">برای دیدن قسمت‌ها، وارد فصل شو.</p>
-            </div>
-          </div>
-          <a class="season-card" href="#/season/1" aria-label="فصل اول، جزیره‌های شناور، مشاهدهٔ هر ۲۰ قسمت">
-            <span class="season-card__cover">
-              <img src="assets/robo-world.webp" alt="دنیای جزیره‌های شناور روبو" loading="lazy" decoding="async" />
-              <span class="season-card__badge">${ICONS.book} فصل ۱</span>
-            </span>
-            <span class="season-card__body">
-              <strong class="season-card__title">فصل اول: جزیره‌های شناور</strong>
-              <span class="season-card__summary">هر ${toFa(total)} قسمت «ماجراجویی‌های روبو» در این فصل کنار هم هستند؛ فصل اول کامل منتشر شده است.</span>
-              <span class="season-card__meta">
-                <span>${ICONS.book} ${toFa(available)} از ${toFa(total)} قسمت منتشر شده</span>
-                <span>${ICONS.check} ${toFa(readCount)} قسمت خوانده‌ای</span>
-                <span class="season-card__open">مشاهدهٔ قسمت‌ها ${ICONS.arrow}</span>
-              </span>
-            </span>
-          </a>
-        </section>
-
         <section class="progress-card" aria-label="پیشرفت مطالعه">
           <div>
             <div class="progress-card__head">
@@ -1539,14 +1510,12 @@
             ${profileBadgeHTML()}
           </div>
         </section>
+        ${seasonPathHTML(episodes, total)}`;
+  }
 
-        ${dailyTimerHTML()}
-        ${planHTML(episodes)}
-        ${labsHTML()}
-        ${builderHTML()}
-        ${badges12HTML(episodes)}
-        ${seasonPathHTML(episodes, total)}
-
+  function aboutHTML() {
+    const total = getPlannedTotal();
+    return `
         <section class="features" aria-label="امکانات برنامه">
           <div class="feature">
             <span class="feature__icon">${ICONS.book}</span>
@@ -1565,11 +1534,72 @@
             <div><h3 class="feature__title">فضای امن</h3><p class="feature__text">بدون تبلیغ، چت، کامنت و لینک بیرونی</p></div>
           </div>
         </section>
-
         <section class="framework-home" aria-label="چارچوب آموزشی">
           ${frameworkBadgeHTML(false)}
-        </section>
+        </section>`;
+  }
 
+  function renderSectionPage(route) {
+    const episodes = state.episodes;
+    const pages = {
+      daily: { title: "برنامه روزانه", body: dailyTimerHTML() + planHTML(episodes) },
+      labs: { title: "آزمایشگاه‌ها", body: labsHTML() },
+      workshop: { title: "کارگاه سازنده", body: builderHTML() },
+      badges: { title: "نشان‌های مسیر", body: badges12HTML(episodes) },
+      progress: { title: "پیشرفت من", body: progressHTML(episodes) },
+      about: { title: "امکانات و چارچوب آموزشی", body: aboutHTML() },
+    };
+    const page = pages[route];
+    return `
+      <div class="page page--section">
+        <div class="section-topbar">${sectionBackHTML()}<h1>${page.title}</h1></div>
+        ${page.body}
+      </div>`;
+  }
+
+  function homeBannerHTML(banner) {
+    const details = banner.details.map((d) => `<i>${d}</i>`).join("");
+    return `
+          <a class="home-banner${banner.wide ? " home-banner--wide" : ""}" href="${banner.href}" aria-label="${banner.title}؛ ${banner.go}">
+            <img src="${banner.img}" alt="${banner.alt}" loading="lazy" decoding="async" />
+            <span class="home-banner__body">
+              <strong>${banner.title}</strong>
+              <span class="home-banner__desc">${banner.desc}</span>
+              <span class="home-banner__details">${details}</span>
+              <span class="home-banner__go">${banner.go} ${ICONS.arrow}</span>
+            </span>
+          </a>`;
+  }
+
+  function renderHome() {
+    const episodes = state.episodes;
+    const available = episodes.length;
+    const total = getPlannedTotal();
+    const readCount = episodes.filter((episode) => state.read.has(episode.id)).length;
+    const percent = total ? Math.min(100, Math.round((readCount / total) * 100)) : 0;
+    const earnedBadges = Math.min(12, safeArray(readJSON(KEYS.pathBadges, [])).filter((x) => typeof x === "string").length);
+    const banners = [
+      { wide: true, href: "#/season/1", img: "assets/robo-world.webp", alt: "دنیای جزیره‌های شناور روبو", title: "فصل اول: جزیره‌های شناور", desc: "با روبو، سارا و کیان در جزیره‌های شناور سفر کن و در هر قسمت یک راز تازه از هوش مصنوعی را کشف کن. هر قسمت داستان تصویری و چالش خودش را دارد.", details: [`${toFa(total)} قسمت کامل`, `${toFa(available)} از ${toFa(total)} قسمت منتشر شده`, "روزی ۱ قسمت تازه", `${toFa(readCount)} قسمت خوانده‌ای`, "بازخوانی آزاد"], go: "دیدن قسمت‌ها" },
+      { href: "#/daily", img: "assets/sections/section-daily.webp", alt: "روبو، سارا و کیان در برنامه روزانه", title: "برنامه روزانه", desc: "برنامه سبک هر روز: قسمت تازه امروز و یک آزمایشگاه را تمام کن. پیشرفت فقط از انجام واقعی می‌آید و تایمر قسمت بعدی همین‌جا دیده می‌شود.", details: ["حدود ۱۵ دقیقه", "۲ کار واقعی", "بدون تیک دستی", "تایمر ۲۴ ساعته"], go: "ورود به برنامه روزانه" },
+      { href: "#/labs", img: "assets/sections/section-labs.webp", alt: "روبو، سارا و کیان در آزمایشگاه", title: "آزمایشگاه‌ها", desc: "پنج مأموریت عملی کوتاه: آموزش مدل، دستور دقیق، کارآگاه خبر، سپر حریم و ایجنت امن. اول پیش‌بینی کن، بعد آزمایش کن و نتیجه را ببین.", details: ["۵ مأموریت", "پیش‌بینی و آزمایش", "هرکدام حدود ۷ دقیقه"], go: "ورود به آزمایشگاه‌ها" },
+      { href: "#/workshop", img: "assets/sections/section-workshop.webp", alt: "روبو، سارا و کیان در کارگاه سازنده", title: "کارگاه سازنده", desc: "اینجا فقط یاد نمی‌گیری، می‌سازی: مرتب‌ساز عکس نشریه مدرسه را با برچسب‌زدن به عکس‌ها بساز، با عکس‌های تازه امتحانش کن و کارت محصولت را ذخیره کن.", details: ["مأموریت ۵ قدمی", "خروجی ذخیره‌شدنی", "آفلاین و امن"], go: "ورود به کارگاه سازنده" },
+      { href: "#/badges", img: "assets/sections/section-badges.webp", alt: "روبو، سارا و کیان زیر نشان‌های مسیر", title: "نشان‌های مسیر", desc: "دوازده مدالیون تصویری برای مهارت‌های واقعی تو؛ هر نشان شرط روشن خودش را دارد و با انجام واقعی کار گرفته می‌شود، نه فقط با خواندن قسمت.", details: ["۱۲ مدالیون", "شرط مهارتی روشن", `${toFa(earnedBadges)} نشان گرفته‌ای`], go: "دیدن نشان‌ها" },
+      { href: "#/progress", img: "assets/sections/section-progress.webp", alt: "روبو، سارا و کیان در کارگاه جزیره‌ها", title: "پیشرفت من", desc: "ببین کجای مسیر ۲۰ روزه‌ای، چند قسمت و چند نشان داری و قسمت بعدی کی باز می‌شود. نشان افتخار پایانی هم بعد از آزمون قسمت ۲۰ اینجاست.", details: [`${toFa(percent)}٪ پیشرفت`, `${toFa(readCount)} از ${toFa(total)} قسمت`, "مسیر ۲۰ روزه"], go: "دیدن پیشرفت من" },
+      { href: "#/about", img: "assets/sections/section-about.webp", alt: "روبو، سارا و کیان زیر آسمان پرستاره جزیره‌ها", title: "امکانات و چارچوب آموزشی", desc: "این اپ چطور آموزش می‌دهد: چالش دو سطحی برای ۱۰ تا ۱۲ و ۱۳ تا ۱۵ سال، کاملاً آفلاین و بدون تبلیغ و چت، بر پایه چارچوب‌های بین‌المللی آموزش هوش مصنوعی.", details: ["چالش دو سطحی", "آفلاین و بدون تبلیغ", "فضای امن کودک"], go: "دیدن امکانات و چارچوب" },
+      { href: "#/parents", img: "assets/sections/section-parents.webp", alt: "روبو، سارا و کیان رو به جزیره‌های شناور", title: "بخش والدین", desc: "برای پدر و مادر: هدف و روش آموزشی، حریم و امنیت کودک، پیشرفت واقعی فرزندتان و تنظیمات اپ از جمله سطح سنی و بازنشانی پیشرفت.", details: ["هدف و روش", "حریم کودک", "تنظیمات و بازنشانی"], go: "ورود به بخش والدین" },
+    ];
+    return `
+      <div class="page page--home">
+        <section class="hero" aria-label="ماجراجویی‌های روبو">
+          <h1 class="hero__sr-title">ماجراجویی‌های روبو</h1>
+          <img class="hero__image" src="assets/robo-main-banner.webp?v=3" alt="روبوی قسمت اول، سارا و کیان رو به جزیره‌های شناور و دنیای هوش مصنوعی؛ ماجراجویی‌های روبو، داستان، تصویر و چالش برای ۱۰ تا ۱۵ سال" width="2048" height="1152" fetchpriority="high" />
+        </section>
+        ${trustPillsHTML()}
+        <section class="home-sections" aria-label="بخش‌های ماجراجویی‌های روبو">
+          <h2 class="home-sections__title">امروز کجا می‌رویم؟</h2>
+          <p class="home-sections__sub">هر بخش یک بنر پهن دارد و روی خودش نوشته شده داخلش چیست؛ با یک لمس وارد صفحه خودش می‌شوی.</p>
+          <div class="home-banners">${banners.map(homeBannerHTML).join("")}</div>
+        </section>
       </div>`;
   }
 
@@ -1651,6 +1681,7 @@
 
     return `
       <div class="page page--episodes" id="episodes-page">
+        <div class="section-topbar">${sectionBackHTML()}<h1>فصل اول: جزیره‌های شناور</h1></div>
         <div class="page-head">
           <div>
             <p class="eyebrow">${ICONS.book} فصل ۱ از ماجراجویی‌های روبو</p>
@@ -2040,6 +2071,7 @@
       if (!state.gate.answer) newGate();
       return `
         <div class="page parents-page">
+          <div class="section-topbar">${sectionBackHTML()}<h1>بخش والدین</h1></div>
           <div class="gate-card">
             <span class="gate-icon">${ICONS.lock}</span>
             <h1>بخش والدین</h1>
@@ -2071,6 +2103,7 @@
 
     return `
       <div class="page parents-page">
+        <div class="section-topbar">${sectionBackHTML()}<h1>بخش والدین</h1></div>
         <div class="parent-head">
           <div>
             <p class="eyebrow">${ICONS.lock} بخش والدین</p>

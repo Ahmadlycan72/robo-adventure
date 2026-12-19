@@ -2823,3 +2823,28 @@ button:disabled{opacity:.45}
 .plan-path-day.is-done{background:rgba(39,224,208,.3);color:var(--text)}
 .plan-path-day.is-today{background:rgba(123,77,255,.5);border-color:var(--gold,#ffd15c);box-shadow:0 0 0 3px rgba(255,209,92,.18);color:var(--text)}
 @media(max-width:520px){.plan-path{grid-template-columns:repeat(5,1fr)}}
+
+
+/* صفحه اصلی مرتب: هر بخش یک بنر پهن در یک خط، جزئیات داخل صفحه خودش */
+.home-sections{margin-top:18px}
+.home-sections__title{font-size:1.35rem;margin:0 2px 4px}
+.home-sections__sub{color:var(--muted);margin:0 2px 14px;line-height:1.9}
+.home-banners{display:flex;flex-direction:column;gap:14px}
+.home-banner{display:flex;flex-direction:row-reverse;align-items:stretch;width:100%;min-height:176px;border-radius:22px;overflow:hidden;text-decoration:none;color:inherit;background:linear-gradient(135deg,rgba(123,77,255,.18),rgba(39,224,208,.07));border:1px solid rgba(123,77,255,.45);border-inline-start:6px solid #27e0d0;box-shadow:0 10px 26px rgba(0,0,0,.3);transition:transform .15s,border-color .15s}
+.home-banner:nth-child(2){border-inline-start-color:#ffd15c}.home-banner:nth-child(3){border-inline-start-color:#8b5cf6}.home-banner:nth-child(4){border-inline-start-color:#ff8a5c}
+.home-banner:nth-child(5){border-inline-start-color:#ffd15c}.home-banner:nth-child(6){border-inline-start-color:#27e0d0}.home-banner:nth-child(7){border-inline-start-color:#8b5cf6}.home-banner:nth-child(8){border-inline-start-color:#ff8a5c}
+.home-banner:hover,.home-banner:focus-visible{border-color:#ffd15c;transform:translateY(-2px)}
+.home-banner img{width:36%;min-height:176px;object-fit:cover;display:block;flex:none}
+.home-banner__body{padding:16px 18px;display:flex;flex-direction:column;justify-content:center;gap:4px;flex:1}
+.home-banner__body strong{font-size:1.3rem;line-height:1.5;display:block}
+.home-banner__desc{color:var(--muted);font-size:.92rem;line-height:1.95;display:block}
+.home-banner__details{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.home-banner__details i{font-style:normal;background:rgba(10,28,56,.55);border:1px solid rgba(123,77,255,.5);border-radius:999px;padding:3px 11px;font-size:.78rem;line-height:1.7}
+.home-banner__go{color:#231a00;background:#ffd15c;font-size:.82rem;font-weight:900;border-radius:999px;padding:5px 16px;margin-top:8px;align-self:flex-start;display:inline-flex;align-items:center;gap:6px}
+.home-banner__go svg{width:16px;height:16px}
+.home-banner--wide{min-height:196px}.home-banner--wide img{min-height:196px}.home-banner--wide strong{font-size:1.45rem}
+.section-topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 0;background:rgba(13,11,36,.92);backdrop-filter:blur(8px)}
+.section-topbar h1{font-size:1.15rem;margin:0}
+.section-back{background:#ffd15c;color:#231a00;border-radius:999px;padding:9px 18px;font-weight:900;text-decoration:none;white-space:nowrap}
+@media(max-width:560px){.home-banner{flex-direction:column;min-height:0}.home-banner img{width:100%;height:150px;min-height:0}.home-banner--wide img{height:170px}.home-banner__body{padding:14px 16px 16px}.home-banner__body strong{font-size:1.18rem}.home-banner--wide strong{font-size:1.25rem}}
+@media(prefers-reduced-motion:reduce){.home-banner{transition:none}.home-banner:hover{transform:none}}
