@@ -95,8 +95,8 @@
     "oecd": "تعامل و مدیریت",
     "ai4k12": "تعامل طبیعی"
   },
-  "readingMinutes": "5,5",
-  "readingMinutesLabel": "حدود ۵ دقیقه",
+  "readingMinutes": 6,
+  "readingMinutesLabel": "حدود ۶ دقیقه",
   "challengeMinutes": {
     "level1": "۱۰ تا ۱۵ دقیقه",
     "level2": "۱۵ تا ۲۵ دقیقه"
