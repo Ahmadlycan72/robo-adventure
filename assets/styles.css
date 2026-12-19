@@ -2786,3 +2786,12 @@ a.is-locked {
 .ws-big{font-size:1.12rem}
 button:disabled{opacity:.45}
 @media (prefers-reduced-motion:reduce){.ws-step,.lab-meter i{transition:none!important}}
+
+/* تایمر روزانه روبو (۲۰۲۶-۱۲-۲۰): روزی یک قسمت تازه */
+.daily-timer{text-align:center;border-color:rgba(245,197,66,.55)}
+.daily-timer__clock{font-size:2.6rem;font-weight:900;letter-spacing:.06em;color:var(--gold,#ffd15c);margin:10px 0 14px;font-variant-numeric:tabular-nums;direction:ltr}
+.ep-card--timer-locked,.ep-row--timer-locked{border-color:rgba(245,197,66,.45)}
+.ep-card--timer-locked .ep-card__summary,.ep-row--timer-locked .ep-row__summary{color:var(--gold,#ffd15c);font-weight:800}
+.ep-row--timer-locked .status-pill--locked{color:var(--gold,#ffd15c);border-color:rgba(245,197,66,.55)}
+.path-node.is-timer-locked{border-color:rgba(245,197,66,.85);color:var(--gold,#ffd15c);opacity:.85}
+@media (prefers-reduced-motion:reduce){.daily-timer .progress-bar i{transition:none!important}}

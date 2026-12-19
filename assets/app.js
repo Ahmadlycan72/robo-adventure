@@ -6,9 +6,9 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.24.0";
+  const APP_VERSION = "1.25.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v40";
+  const CONTENT_CACHE = "robo-content-v41";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -27,6 +27,7 @@
     labsDone: "robo:labs-done:v1",
     plan: "robo:plan20:v1",
     builder: "robo:builder:v1",
+    dailyTimer: "robo:daily-timer:v1",
   };
 
   const view = document.getElementById("view");
@@ -343,23 +344,138 @@
       state.completed.add(episode.id);
       writeJSON(KEYS.completed, [...state.completed]);
     }
-    if (!already && options.notify) {
+    if (!already) {
       const next = getNextEpisode(episode);
-      if (next && episodeLockReason(next) === "purchase") {
-        showToast("آفرین! قسمت‌های رایگان را تمام کردی؛ ادامه با خرید فصل باز می‌شود 🔒");
-      } else if (next) {
-        showToast(`آفرین! قسمت ${toFa(next.number)} باز شد 🔓`);
+      const timerStarted = startDailyTimer(episode, next);
+      if (options.notify) {
+        if (next && episodeLockReason(next) === "purchase") {
+          showToast("آفرین! قسمت‌های رایگان را تمام کردی؛ ادامه با خرید فصل باز می‌شود 🔒");
+        } else if (next && timerStarted) {
+          showToast(`آفرین! قسمت امروز تمام شد؛ قسمت ${toFa(next.number)} بعد از ۲۴ ساعت باز می‌شود ⏳`);
+        } else if (next && episodeLockReason(next) === "timer") {
+          showToast(`آفرین! قسمت امروز تمام شد؛ قسمت ${toFa(next.number)} بعد از پایان تایمر روزانه باز می‌شود ⏳`);
+        } else if (next) {
+          showToast(`آفرین! قسمت ${toFa(next.number)} باز شد 🔓`);
+        }
       }
     }
     return !already;
   }
 
-  /* دو لایهٔ قفل جدا از هم‌اند:
+  /* سه لایهٔ جدا از هم‌اند:
      ۱) قفل خرید (access.js): قسمت ۳ به بعد برای کاربری که فصل را نخریده؛
         قسمت‌های ۱ و ۲ رایگان‌اند. فعلاً FREE_EPISODE_MAX=999 و غیرفعال است.
      ۲) قانون پله‌پله: برای خریدار فصل (و در قسمت‌های رایگان برای همه)؛
-        رسیدن به صفحهٔ آخر قسمت N قسمت N+1 را باز می‌کند.
-     اولویت نمایش با قفل خرید است. حالت بررسی احمد با کد مخصوص هر دو را باز می‌کند. */
+        رسیدن به صفحهٔ آخر قسمت N قسمت N+1 را از نظر ترتیب باز می‌کند.
+     ۳) تایمر روزانه (احمد، ۲۰۲۶-۱۲-۲۰): روزی فقط یک قسمت تازه؛ با تمام‌کردن
+        قسمت، تایمر ۲۴ ساعته شروع می‌شود و قسمت بعدی فقط بعد از پایان آن باز
+        می‌شود. بازخوانی قسمت‌های خوانده‌شده همیشه آزاد است و تایمر شامل آن
+        نمی‌شود. اولویت نمایش: خرید، بعد پله‌پله، بعد تایمر. حالت بررسی احمد
+        با کد مخصوص هر سه را باز می‌کند و تایمر هم در آن شروع نمی‌شود. */
+  const DAILY_TIMER_MS = 24 * 60 * 60 * 1000;
+
+  function readDailyTimer() {
+    const saved = readJSON(KEYS.dailyTimer, null);
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return null;
+    const unlockAt = Number(saved.unlockAt);
+    const startedAt = Number(saved.startedAt);
+    if (!saved.nextEpisodeId || !Number.isFinite(unlockAt) || !Number.isFinite(startedAt)) return null;
+    return { episodeId: saved.episodeId || "", nextEpisodeId: String(saved.nextEpisodeId), startedAt, unlockAt };
+  }
+
+  function clearDailyTimer() {
+    try { localStorage.removeItem(KEYS.dailyTimer); } catch (error) { /* نادیده بگیر */ }
+  }
+
+  /* تایمر فعال فقط وقتی است که قسمت هدف هنوز خوانده نشده و زمانش نرسیده باشد؛
+     رکورد کهنه (قسمت هدف خوانده‌شده یا زمان گذشته) پاک می‌شود. */
+  function activeDailyTimer() {
+    const timer = readDailyTimer();
+    if (!timer) return null;
+    const target = getEpisode(timer.nextEpisodeId);
+    if (target && (state.completed.has(target.id) || state.read.has(target.id))) {
+      clearDailyTimer();
+      return null;
+    }
+    if (Date.now() >= timer.unlockAt) {
+      clearDailyTimer();
+      return null;
+    }
+    return timer;
+  }
+
+  function startDailyTimer(episode, next) {
+    if (!episode || !next || state.reviewMode) return false;
+    if (isPurchaseLocked(next)) return false;
+    if (state.completed.has(next.id) || state.read.has(next.id)) return false;
+    const existing = activeDailyTimer();
+    if (existing && existing.nextEpisodeId === next.id) return false;
+    const now = Date.now();
+    writeJSON(KEYS.dailyTimer, {
+      episodeId: episode.id,
+      nextEpisodeId: next.id,
+      startedAt: now,
+      unlockAt: now + DAILY_TIMER_MS,
+    });
+    return true;
+  }
+
+  function isTimerLocked(episode) {
+    if (!episode) return false;
+    if (state.completed.has(episode.id) || state.read.has(episode.id)) return false;
+    const timer = activeDailyTimer();
+    return !!timer && timer.nextEpisodeId === episode.id;
+  }
+
+  function formatCountdown(ms) {
+    const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    const pad = (value) => String(value).padStart(2, "0");
+    return toFa(pad(hours) + ":" + pad(minutes) + ":" + pad(seconds));
+  }
+
+  function dailyTimerHTML() {
+    if (state.reviewMode) return "";
+    const timer = activeDailyTimer();
+    if (!timer) return "";
+    const next = getEpisode(timer.nextEpisodeId);
+    if (!next || isPurchaseLocked(next) || !isSequentiallyUnlocked(next)) return "";
+    const remaining = Math.max(0, timer.unlockAt - Date.now());
+    const elapsedPercent = Math.min(100, Math.max(0, Math.round(((DAILY_TIMER_MS - remaining) / DAILY_TIMER_MS) * 100)));
+    return `
+        <section class="robo-card daily-timer" aria-label="تایمر روزانه روبو">
+          <h2 class="robo-card__title">⏳ قسمت بعدی در راه است</h2>
+          <p class="robo-card__muted">قسمت امروز را تمام کردی؛ آفرین! قسمت ${toFa(next.number)} «${esc(next.title)}» بعد از پایان تایمر روزانه باز می‌شود. تا آن وقت می‌توانی قسمت‌های خوانده‌شده را دوباره بخوانی و چالش و آزمایشگاه امروز را انجام بدهی.</p>
+          <div class="daily-timer__clock" data-daily-countdown role="timer" aria-label="زمان باقی‌مانده تا باز شدن قسمت بعدی">${formatCountdown(remaining)}</div>
+          <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${elapsedPercent}" aria-label="پیشرفت تایمر روزانه"><i data-daily-progress style="width:${elapsedPercent}%"></i></div>
+          <p class="robo-card__muted">روزی یک قسمت تازه؛ برای فکر کردن و تمرین کردن وقت داری. ⭐</p>
+        </section>`;
+  }
+
+  let dailyTimerInterval = null;
+  function ensureDailyTimerTicker() {
+    if (dailyTimerInterval) return;
+    dailyTimerInterval = setInterval(() => {
+      const clocks = document.querySelectorAll("[data-daily-countdown]");
+      if (!clocks.length) return;
+      const timer = readDailyTimer();
+      if (!timer) return;
+      const remaining = timer.unlockAt - Date.now();
+      if (remaining <= 0) {
+        const next = getEpisode(timer.nextEpisodeId);
+        clearDailyTimer();
+        renderRoute();
+        if (next) showToast(`قسمت ${toFa(next.number)} باز شد 🔓`);
+        return;
+      }
+      const label = formatCountdown(remaining);
+      clocks.forEach((el) => { el.textContent = label; });
+      const elapsedPercent = Math.min(100, Math.max(0, Math.round(((DAILY_TIMER_MS - remaining) / DAILY_TIMER_MS) * 100)));
+      document.querySelectorAll("[data-daily-progress]").forEach((el) => { el.style.width = elapsedPercent + "%"; });
+    }, 1000);
+  }
   function isPurchaseLocked(episode) {
     const number = episodeNumber(episode);
     const access = window.RoboAccess;
@@ -380,7 +496,9 @@
     if (!episode) return "sequential";
     if (state.reviewMode) return null;
     if (isPurchaseLocked(episode)) return "purchase";
+    if (state.completed.has(episode.id) || state.read.has(episode.id)) return null;
     if (!isSequentiallyUnlocked(episode)) return "sequential";
+    if (isTimerLocked(episode)) return "timer";
     return null;
   }
 
@@ -393,13 +511,19 @@
     if (episodeLockReason(episode) === "purchase") {
       return `قسمت‌های ۱ و ۲ رایگان‌اند؛ قسمت ${toFa(number)} با خرید فصل باز می‌شود 🔒`;
     }
+    if (episodeLockReason(episode) === "timer") {
+      const timer = activeDailyTimer();
+      const remaining = timer ? formatCountdown(timer.unlockAt - Date.now()) : "";
+      return `قسمت امروز را تمام کردی؛ قسمت ${toFa(number)} بعد از پایان تایمر روزانه باز می‌شود ⏳${remaining ? " (" + remaining + ")" : ""}`;
+    }
     return `اول قسمت ${toFa(Math.max(1, number - 1))} را تا صفحهٔ آخر بخوان تا قسمت ${toFa(number)} باز شود 🔒`;
   }
 
   function lockedEpisodeLabel(episode) {
-    return episodeLockReason(episode) === "purchase"
-      ? { summary: "با خرید فصل باز می‌شود", pill: "قفل خرید", modifier: " ep-card--purchase-locked" }
-      : { summary: "اول قسمت قبلی را تمام کن", pill: "قفل است", modifier: "" };
+    const reason = episodeLockReason(episode);
+    if (reason === "purchase") return { summary: "با خرید فصل باز می‌شود", pill: "قفل خرید", modifier: " ep-card--purchase-locked" };
+    if (reason === "timer") return { summary: "بعد از پایان تایمر روزانه باز می‌شود", pill: "تایمر روزانه", modifier: " ep-card--timer-locked" };
+    return { summary: "اول قسمت قبلی را تمام کن", pill: "قفل است", modifier: "" };
   }
 
   /* ---------- آزمون پایانی فصل اول و نشان جزیره‌ای ---------- */
@@ -1213,14 +1337,15 @@
       if (!episode) return `<span class="path-node is-locked" aria-label="قسمت ${toFa(number)} هنوز منتشر نشده">${toFa(number)}</span>`;
       if (episodeDone(episode)) return `<a class="path-node is-done" href="#/episode/${episode.id}" aria-label="قسمت ${toFa(number)} تمام شده" title="قسمت ${toFa(number)}">✓</a>`;
       if (isEpisodeUnlocked(episode)) return `<a class="path-node${next && next.id === episode.id ? " is-now" : ""}" href="#/episode/${episode.id}" aria-label="قسمت ${toFa(number)} باز است" title="قسمت ${toFa(number)}">${toFa(number)}</a>`;
-      const purchase = episodeLockReason(episode) === "purchase";
-      return `<button type="button" class="path-node is-locked${purchase ? " is-purchase-locked" : ""}" data-path-locked="${episode.id}" aria-label="قسمت ${toFa(number)} قفل است؛ ${esc(lockedEpisodeMessage(episode))}" title="قسمت ${toFa(number)}">${toFa(number)}</button>`;
+      const reason = episodeLockReason(episode);
+      const lockClass = reason === "purchase" ? " is-purchase-locked" : reason === "timer" ? " is-timer-locked" : "";
+      return `<button type="button" class="path-node is-locked${lockClass}" data-path-locked="${episode.id}" aria-label="قسمت ${toFa(number)} قفل است؛ ${esc(lockedEpisodeMessage(episode))}" title="قسمت ${toFa(number)}">${toFa(number)}</button>`;
     }).join("");
     return `
         <section class="robo-card" aria-label="مسیر ۲۰ قسمت فصل اول">
           <h2 class="robo-card__title">🗺️ مسیر ${toFa(total)} قسمت فصل اول</h2>
           <div class="season-path">${nodes}</div>
-          <p class="robo-card__muted">هر قسمت را تمام کنی، قسمت بعدی باز می‌شود و در راه نشان می‌گیری.</p>
+          <p class="robo-card__muted">روزی یک قسمت تازه؛ با تمام‌کردن قسمت، تایمر ۲۴ ساعته شروع می‌شود و قسمت بعدی بعد از پایان آن باز می‌شود. قسمت‌های خوانده‌شده همیشه برای بازخوانی آزادند.</p>
         </section>`;
   }
 
@@ -1328,6 +1453,7 @@
           </div>
         </section>
 
+        ${dailyTimerHTML()}
         ${planHTML(episodes)}
         ${labsHTML()}
         ${builderHTML()}
@@ -1442,13 +1568,14 @@
           <div>
             <p class="eyebrow">${ICONS.book} فصل ۱ از ماجراجویی‌های روبو</p>
             <h1>فصل اول: جزیره‌های شناور</h1>
-            <p>هر ۲۰ قسمت فصل اول منتشر شده و اینجاست؛ پله‌پله پیش برو: با رسیدن به صفحهٔ آخر هر قسمت، قسمت بعدی باز می‌شود.</p>
+            <p>هر ۲۰ قسمت فصل اول منتشر شده و اینجاست؛ روزی یک قسمت تازه بخوان: با تمام‌کردن قسمت، تایمر ۲۴ ساعته شروع می‌شود و قسمت بعدی بعد از پایان آن باز می‌شود. قسمت‌های خوانده‌شده برای بازخوانی آزادند.</p>
           </div>
           <div class="mini-progress" aria-label="پیشرفت مطالعه">
             <div class="mini-progress__row"><span>${toFa(readCount)} از ${toFa(total)} قسمت</span><span>${toFa(percent)}٪</span></div>
             <div class="progress-bar"><i style="width:${percent}%"></i></div>
           </div>
         </div>
+        ${dailyTimerHTML()}
         ${available ? `<div class="filters" role="group" aria-label="فیلتر قسمت‌ها">${filters}</div>` : ""}
         <div class="ep-list">${listHTML}</div>
       </div>`;
@@ -1580,9 +1707,11 @@
             <p class="read-box__text">محتوای این قسمت برای مطالعهٔ آفلاین ذخیره شد. ${next ? "حالا می‌توانی بروی سراغ قسمت بعدی." : ending}</p>
           </div>
           ${
-            next
+            next && isEpisodeUnlocked(next)
               ? `<a class="btn btn--primary" href="#/episode/${next.id}">قسمت بعدی ${ICONS.arrow}</a>`
-              : `<a class="btn btn--gold" href="#/season/1">بازگشت به فصل اول</a>`
+              : next
+                ? `<span class="status-pill status-pill--locked">${ICONS.clock} ${esc(lockedEpisodeMessage(next))}</span>`
+                : `<a class="btn btn--gold" href="#/season/1">بازگشت به فصل اول</a>`
           }
         </div>`;
     }
@@ -1646,6 +1775,7 @@
               ? `<section class="book-extra book-extra--question"><h3>${ICONS.bulb} سؤال پایانی</h3><p>${esc(episode.closingQuestion)}</p></section>`
               : ""
           }
+          ${dailyTimerHTML()}
           <div class="book-controls book-controls--finish">
             <button class="btn btn--ghost" type="button" data-book-prev>${ICONS.arrow}<span>بازگشت به صفحهٔ ${toFa(total)}</span></button>
             <button class="btn btn--soft" type="button" data-book-restart>خواندن دوباره از صفحهٔ ۱</button>
@@ -2422,6 +2552,7 @@
             state.completed.clear();
             writeJSON(KEYS.completed, []);
             writeJSON(KEYS.bookProgress, {});
+            clearDailyTimer();
             renderRoute();
             showToast("پیشرفت مطالعه بازنشانی شد.");
           },
@@ -2516,6 +2647,7 @@
 
   async function boot() {
     bindEvents();
+    ensureDailyTimerTicker();
     updateOfflineUI();
     registerServiceWorker();
     try {
