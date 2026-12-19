@@ -6,9 +6,9 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.22.0";
+  const APP_VERSION = "1.23.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v37";
+  const CONTENT_CACHE = "robo-content-v38";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -865,22 +865,50 @@
 
 
   /* ---------- چهار مزیت روبو: آزمایشگاه‌ها، برنامه ۲۰روزه، کارگاه سازنده و ۱۲ نشان ---------- */
-  const labPicks = new Set();
-  const promptPicks = new Set();
-  const privacyPicks = new Set();
+  const trainPicks = new Set();
+  const promptLabState = {};
+  const newsChecks = new Set();
+  const privacySend = new Set();
+  const privacyTouched = new Set();
+  const agentLabState = {};
   const featurePicks = new Set();
   const agentPicks = new Set(["goal", "tool", "rule"]);
-  let activeLab = "data";
-  const LAB_CARDS = [
-    { kind: "گربه", icon: "🐱", label: "مثال گربه" }, { kind: "سگ", icon: "🐶", label: "مثال سگ" },
-    { kind: "گربه", icon: "🐱", label: "مثال گربه" }, { kind: "سگ", icon: "🐶", label: "مثال سگ" },
-    { kind: "گربه", icon: "🐱", label: "مثال گربه" }, { kind: "سگ", icon: "🐶", label: "مثال سگ" },
-  ];
+  let activeLab = "model";
   const LAB_TABS = [
-    { id: "data", label: "🐱 داده" }, { id: "prompt", label: "✍️ دستور" },
-    { id: "news", label: "📰 خبر" }, { id: "privacy", label: "🛡️ حریم" },
+    { id: "model", label: "۱. آموزش مدل" }, { id: "prompt", label: "۲. دستور دقیق" },
+    { id: "news", label: "۳. کارآگاه خبر" }, { id: "privacy", label: "۴. سپر حریم" },
+    { id: "agent", label: "۵. ایجنت امن" },
   ];
-  const PROMPT_PARTS = ["موضوع: جزیره شناور", "سبک: کتاب مصور", "رنگ: فیروزه‌ای و طلایی", "بدون نوشته"];
+  const TRAIN_CARDS = [
+    { img: "nature1", name: "باغ جزیره", type: "طبیعت" }, { img: "tech1", name: "هزارتوی صفر و یک", type: "فناوری" },
+    { img: "nature2", name: "دروازه شهر سازنده‌ها", type: "طبیعت" }, { img: "tech2", name: "میز ساخت فانوس", type: "فناوری" },
+    { img: "nature3", name: "تراس جشن جزیره", type: "طبیعت" }, { img: "tech3", name: "شهر چراغ‌های خاموش", type: "فناوری" },
+    { img: "nature4", name: "پل جزیره‌ها", type: "طبیعت" }, { img: "tech4", name: "دنیای بازی‌ها", type: "فناوری" },
+  ];
+  const PROMPT_CHOICES = [
+    { key: "موضوع", title: "موضوع پوستر", options: ["کارگاه ساخت ربات برای نوجوانان", "مسابقه بازی‌سازی مدرسه"] },
+    { key: "سبک", title: "سبک تصویر", options: ["تصویرسازی سینمایی با نور گرم", "طراحی ساده و مینیمال"] },
+    { key: "رنگ", title: "رنگ و نوشته", options: ["فیروزه‌ای و بنفش، عنوان درشت بالا", "نارنجی و مشکی، نوشته کم"] },
+  ];
+  const NEWS_CHECKS = [
+    "منبع را پیدا کردم: فقط یک حساب بدون نام گفته است.",
+    "تاریخ را نگاه کردم: پیام هیچ تاریخی ندارد.",
+    "منبع دوم را گشتم: سایت مدرسه چیزی نگفته است.",
+  ];
+  const PRIVACY_ITEMS = [
+    { name: "نام مستعار بازی", risk: 0, why: "برای بازی کافی است و هویت واقعی را نشان نمی‌دهد." },
+    { name: "رمز حساب", risk: 40, why: "رمز را هیچ‌وقت به بازی یا آدم دیگری نده." },
+    { name: "مکان دقیق خانه", risk: 35, why: "برای بازی لازم نیست و جای زندگی‌ات را لو می‌دهد." },
+    { name: "بازی مورد علاقه", risk: 0, why: "اطلاعات معمولی است و خطر خاصی ندارد." },
+    { name: "عکس خودم", risk: 15, why: "عکس را فقط با اجازه بزرگ‌تر و در جای مطمئن بفرست." },
+    { name: "کد تأیید پیامکی", risk: 40, why: "کد تأیید مثل کلید حساب است؛ برای هیچ‌کس نفرست." },
+  ];
+  const AGENT_LAB_CHOICES = [
+    { key: "هدف", title: "هدف", options: ["کتاب مناسب سن کاربر را پیدا کند"] },
+    { key: "ابزار", title: "ابزارها", options: ["فهرست کتاب‌های کتابخانه"] },
+    { key: "ابزار خطرناک", title: "ابزار خطرناک", options: ["رمز حساب کاربر"] },
+    { key: "قانون", title: "قانون ایمنی", options: ["قبل از رزرو کتاب از کاربر اجازه بگیرد و اطلاعات شخصی نخواهد"] },
+  ];
   const FEATURES = ["رنگ پوست", "لکه و خرابی", "اندازه", "نام صاحب باغ"];
   const AGENT_PARTS = [
     { id: "goal", label: "🎯 هدف: کتاب مناسب سن" },
@@ -899,14 +927,13 @@
   function labsDoneSet() {
     const saved = safeArray(readJSON(KEYS.labsDone, []));
     const set = new Set(saved.filter((x) => typeof x === "string"));
-    if (readJSON(KEYS.labDone, "")) set.add("data");
+    if (readJSON(KEYS.labDone, "") || set.has("data")) set.add("model");
     return set;
   }
   function markLabDone(id) {
     const set = labsDoneSet();
     set.add(id);
     writeJSON(KEYS.labsDone, Array.from(set));
-    if (id === "data") markLabDone("data");
     const plan = planState();
     const today = plan.days[todayKey()] || {};
     today.lab = true;
@@ -979,24 +1006,53 @@
         </section>`;
   }
 
+  function labHead(number, title, mission, steps) {
+    return `<span class="lab-tag">آزمایشگاه ${toFa(number)} از ${toFa(5)}</span><h3>${title}</h3>
+      <div class="lab-mission">${mission}</div>
+      <div class="lab-steps">${steps.map((step, i) => `<div class="lab-step"><b>قدم ${toFa(i + 1)}</b><br>${step}</div>`).join("")}</div>`;
+  }
+
   function labsHTML() {
     const done = labsDoneSet();
     const tabs = LAB_TABS.map((tab) => `<button type="button" class="choice-btn${activeLab === tab.id ? " is-selected" : ""}" data-lab-tab="${tab.id}" aria-pressed="${activeLab === tab.id}">${tab.label}${done.has(tab.id) ? " ✓" : ""}</button>`).join("");
-    const cards = LAB_CARDS.map((card, index) => `<button type="button" class="lab-card${labPicks.has(index) ? " is-selected" : ""}" data-lab-pick="${index}" aria-pressed="${labPicks.has(index)}">${card.icon} ${card.label}</button>`).join("");
-    const promptChips = PROMPT_PARTS.map((part, i) => `<button type="button" class="chip-btn${promptPicks.has(i) ? " is-selected" : ""}" data-prompt-part="${i}" aria-pressed="${promptPicks.has(i)}">${esc(part.split(":")[0])}</button>`).join("");
+    const trainCards = TRAIN_CARDS.map((card, index) => `<button type="button" class="lab-photo-card${trainPicks.has(index) ? " is-selected" : ""}" data-train-pick="${index}" aria-pressed="${trainPicks.has(index)}"><img src="assets/labs/${card.img}.webp" alt="${esc(card.name)}" loading="lazy" decoding="async" /><span><b>${esc(card.name)}</b><br>دسته: ${esc(card.type)}${trainPicks.has(index) ? " ✓" : ""}</span></button>`).join("");
+    const promptGroups = PROMPT_CHOICES.map((group) => `<p class="lab-choice-title"><b>${group.title}</b></p>` + group.options.map((option) => `<button type="button" class="lab-choice${promptLabState[group.key] === option ? " is-selected" : ""}" data-prompt-lab="${esc(group.key)}" data-prompt-value="${esc(option)}" aria-pressed="${promptLabState[group.key] === option}">${esc(option)}</button>`).join("")).join("");
+    const promptEntries = Object.entries(promptLabState);
+    const newsChecks = NEWS_CHECKS.map((check, index) => `<button type="button" class="lab-choice${newsChecks.has(index) ? " is-selected" : ""}" data-news-check="${index}" aria-pressed="${newsChecks.has(index)}">${esc(check)}</button>`).join("");
+    const privacyItems = PRIVACY_ITEMS.map((item, index) => `<button type="button" class="lab-choice${privacySend.has(index) ? " is-selected" : ""}" data-privacy-lab="${index}" aria-pressed="${privacySend.has(index)}">${privacySend.has(index) ? "می‌فرستم" : "نمی‌فرستم"}: ${esc(item.name)}</button>`).join("");
+    const privacyRisk = Math.min(100, Array.from(privacySend).reduce((sum, index) => sum + PRIVACY_ITEMS[index].risk, 0));
+    const agentGroups = AGENT_LAB_CHOICES.map((group) => `<p class="lab-choice-title"><b>${group.title}</b></p>` + group.options.map((option) => `<button type="button" class="lab-choice${agentLabState[group.key] === option ? " is-selected" : ""}" data-agent-lab="${esc(group.key)}" data-agent-value="${esc(option)}" aria-pressed="${agentLabState[group.key] === option}">${esc(option)}</button>`).join("")).join("");
     const panels = {
-      data: `<h3>گربه یا سگ؟</h3><p class="robo-card__muted">سارا چند مثال به روبو نشان داده. مثال‌های تازه را انتخاب کن.</p><div class="lab-grid">${cards}</div><button type="button" class="btn btn--gold lab-guess" data-lab-guess>⭐ روبو، حدس بزن!</button><p class="lab-result" id="lab-result" role="status">هنوز مثالی انتخاب نکرده‌ای. روی کارت‌ها بزن.</p>`,
-      prompt: `<h3>دستور روشن بساز</h3><p class="robo-card__muted">کیان می‌خواهد روبو یک پوستر بسازد. تکه‌های دستور خوب را انتخاب کن.</p><div class="chip-row">${promptChips}</div><button type="button" class="btn btn--gold lab-guess" data-prompt-build>دستور را کامل کن</button><p class="lab-result" id="prompt-result" role="status">هرچه دستور روشن‌تر باشد، نتیجه به خواسته‌ات نزدیک‌تر می‌شود.</p>`,
-      news: `<h3>کارآگاه خبر روبو</h3><p class="robo-card__muted">پیام رسیده: «جشن جزیره‌ها لغو شد!» قبل از فرستادن چه می‌کنی؟</p><div class="lab-grid"><button type="button" class="lab-card" data-news-choice="wrong">سریع برای همه می‌فرستم</button><button type="button" class="lab-card" data-news-choice="right">منبع و تاریخ را بررسی می‌کنم</button></div><p class="lab-result" id="news-result" role="status">روبو منتظر انتخاب توست.</p>`,
-      privacy: `<h3>سپر حریم خصوصی</h3><p class="robo-card__muted">کدام اطلاعات را نباید به یک برنامهٔ ناشناس بدهیم؟ دو گزینهٔ خطرناک را پیدا کن.</p><div class="lab-grid"><button type="button" class="lab-card${privacyPicks.has("password") ? " is-selected" : ""}" data-privacy-choice="password">رمز و کد تأیید</button><button type="button" class="lab-card" data-privacy-choice="color">رنگ مورد علاقه</button><button type="button" class="lab-card${privacyPicks.has("location") ? " is-selected" : ""}" data-privacy-choice="location">موقعیت زندهٔ خانه</button><button type="button" class="lab-card" data-privacy-choice="story">نام یک داستان</button></div><p class="lab-result" id="privacy-result" role="status">دو گزینهٔ خطرناک را پیدا کن.</p>`,
+      model: `${labHead(1, "مدل را آموزش بده، بعد امتحانش کن", "<b>مأموریت سارا:</b> برای نشریه مدرسه یک مدل می‌خواهیم که عکس‌ها را به دو دسته «طبیعت» و «فناوری و ساخته انسان» تقسیم کند. تو داده آموزش را انتخاب می‌کنی؛ اگر داده‌ات یک‌طرفه باشد، مدل هم اشتباه یاد می‌گیرد.", ["از ۸ عکس زیر، ۶ عکس برای آموزش مدل انتخاب کن.", "دکمه آموزش را بزن تا مدل از انتخاب‌های تو یاد بگیرد.", "مدل یک عکس تازه را حدس می‌زند؛ ببین درست گفت یا نه و چرا."])}
+        <div class="lab-photo-grid">${trainCards}</div>
+        <button type="button" class="btn btn--gold lab-guess" data-train-lab>مدل را با عکس‌های انتخابی من آموزش بده</button>
+        <p class="lab-result" id="train-lab-result" role="status">${trainPicks.size === 6 ? "شش عکس انتخاب شد. حالا دکمه آموزش را بزن." : trainPicks.size ? `${toFa(trainPicks.size)} عکس از ${toFa(6)} عکس انتخاب شده است.` : "هنوز مدلی آموزش نداده‌ای. اول ۶ عکس انتخاب کن."}</p>`,
+      prompt: `${labHead(2, "دستور دقیق بساز", "<b>مأموریت کیان:</b> برای جشنواره مدرسه پوستر می‌خواهیم. دستور مبهم مثل «یک پوستر خوب بساز» نتیجه شانسی می‌دهد. تو چهار بخش دستور را کامل می‌کنی و پوستر همان لحظه جلوی چشمت ساخته می‌شود.", ["موضوع و مخاطب را انتخاب کن.", "سبک و رنگ را مشخص کن.", "دستور کامل و امتیاز وضوحش را ببین."])}
+        <div class="lab-split"><div>${promptGroups}</div>
+        <figure class="lab-poster"><img src="assets/labs/poster.webp" alt="روبو، سارا و کیان در کارگاه سازنده" loading="lazy" decoding="async" /><figcaption id="poster-lab-text">${promptEntries.length ? promptEntries.map(([key, value]) => `<b>${esc(key)}:</b> ${esc(value)}`).join("<br>") : "هنوز دستوری نساخته‌ای؛ از سمت راست انتخاب کن."}</figcaption></figure></div>
+        <p class="lab-result" id="prompt-lab-result" role="status">امتیاز وضوح دستور: ${toFa(promptEntries.length)} از ${toFa(3)}.${promptEntries.length === 3 ? " دستور کامل شد؛ حالا هوش مصنوعی دقیقاً می‌داند چه بسازد." : " هر انتخاب، یک بخش نامعلوم را معلوم می‌کند."}</p>`,
+      news: `${labHead(3, "کارآگاه خبر", "<b>مأموریت روبو:</b> این پیام در گروه مدرسه پخش شده است. قبل از فرستادن برای بقیه، سه نشانه را بررسی کن: چه کسی گفته، چه تاریخی دارد و منبع دیگری هم آن را تأیید می‌کند یا نه.", ["پیام را کامل بخوان.", "هر سه بررسی را انجام بده.", "تصمیم بگیر: بفرستم یا نه؟"])}
+        <div class="lab-split"><div class="lab-phone"><small>گروه مدرسه · فرستنده: حساب بدون نام · بدون تاریخ</small><h4>جشنواره مدرسه لغو شد!</h4><p>همه برنامه‌های فردا لغو شده. سریع برای همه بفرستید تا کسی بی‌خبر نماند!</p><p><b>بررسی‌های تو:</b></p>${newsChecks}</div>
+        <img class="lab-side-img" src="assets/labs/news.webp" alt="روبو، سارا و کیان در حال بررسی خبر جشنواره" loading="lazy" decoding="async" /></div>
+        <button type="button" class="btn btn--gold lab-guess" data-news-decision>تصمیم من: فعلاً نمی‌فرستم</button>
+        <p class="lab-result" id="news-lab-result" role="status">هنوز تصمیم نگرفته‌ای. اول هر سه بررسی را انجام بده.</p>`,
+      privacy: `${labHead(4, "سپر حریم خصوصی", "<b>مأموریت سارا:</b> یک بازی تازه برای ساخت حساب این اطلاعات را می‌خواهد. روی هر مورد بزن تا مشخص کنی «می‌فرستم» یا «نمی‌فرستم». بعضی اطلاعات برای بازی لازم نیستند و فرستادنشان خطر دارد.", ["هر شش مورد را بخوان.", "برای هر مورد تصمیم بگیر.", "میزان خطر و دلیلش را ببین."])}
+        <div class="lab-split"><img class="lab-side-img" src="assets/labs/privacy.webp" alt="روبو، سارا و کیان و سپر حریم خصوصی" loading="lazy" decoding="async" /><div>${privacyItems}</div></div>
+        <p><b>میزان خطر اطلاعات ارسالی</b></p><div class="lab-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${privacyRisk}" aria-label="میزان خطر اطلاعات ارسالی"><i id="privacy-risk-bar" style="width:${privacyRisk}%"></i></div>
+        <p class="lab-result" id="privacy-lab-result" role="status">${privacySend.size ? `<b>خطر: ${toFa(privacyRisk)} از ${toFa(100)}.</b><br>` + Array.from(privacySend).map((index) => esc(PRIVACY_ITEMS[index].why)).join("<br>") : "هنوز چیزی انتخاب نکرده‌ای."}</p>`,
+      agent: `${labHead(5, "ایجنت امن بساز", "<b>مأموریت کیان:</b> ایجنت یعنی دستیاری که خودش قدم برمی‌دارد. برای کتابخانه مدرسه یک ایجنت طراحی کن: هدفش را بده، ابزارهایش را انتخاب کن و قانون ایمنی بگذار؛ بعد اجراش کن و ببین چه می‌شود.", ["هدف ایجنت را انتخاب کن.", "ابزارهای مجاز را مشخص کن.", "قانون ایمنی بگذار و اجرا کن."])}
+        <div class="lab-split"><div>${agentGroups}</div>
+        <img class="lab-side-img" src="assets/labs/agent.webp" alt="روبو، سارا و کیان در کارگاه طراحی ایجنت" loading="lazy" decoding="async" /></div>
+        <button type="button" class="btn btn--gold lab-guess" data-run-agent-lab>ایجنت را اجرا کن</button>
+        <p class="lab-result" id="agent-lab-result" role="status">هنوز ایجنتی نساخته‌ای. هدف، ابزار و قانون را انتخاب کن.</p>`,
     };
     return `
         <section class="robo-card robo-labs" aria-label="آزمایشگاه‌های تعاملی روبو">
-          <figure class="robo-section-head"><img src="assets/sections/section-labs.webp" alt="روبو، سارا و کیان روبه دوربین در آزمایشگاه داده، دستور روشن، کارآگاه خبر و سپر حریم" width="1280" height="720" loading="lazy" decoding="async" /><figcaption>هر آزمایشگاه یک مأموریت از روبو، سارا و کیان است.</figcaption></figure>
+          <figure class="robo-section-head"><img src="assets/sections/section-labs.webp" alt="روبو، سارا و کیان روبه دوربین در آزمایشگاه روبو" width="1280" height="720" loading="lazy" decoding="async" /><figcaption>هر آزمایشگاه یک مأموریت از روبو، سارا و کیان است.</figcaption></figure>
           <h2 class="robo-card__title">🧪 آزمایشگاه‌های روبو</h2>
-          <p class="robo-card__muted">چهار مأموریت کوتاه کنار قسمت‌ها؛ روی هر آزمایشگاه بزن و همان‌جا امتحانش کن. انجام‌شده‌ها با ✓ مشخص‌اند.</p>
+          <p class="robo-card__muted">برای ۱۰ تا ۱۵ سال. در هر آزمایشگاه اول معلوم است چرا انجامش می‌دهی، بعد قدم‌به‌قدم خودت انجامش می‌دهی و نتیجه را همان لحظه می‌بینی. انجام‌شده‌ها با ✓ مشخص‌اند.</p>
           <div class="lab-tabs">${tabs}</div>
-          <div class="lab-panel">${panels[activeLab] || panels.data}</div>
+          <div class="lab-panel">${panels[activeLab] || panels.model}</div>
         </section>`;
   }
 
@@ -1045,7 +1101,7 @@
       { icon: "🏫", name: "یادگیرنده هوشمند", hint: "قسمت ۱۷", earned: ep(17) },
       { icon: "🎮", name: "بازی‌ساز منصف", hint: "قسمت ۱۸", earned: ep(18) },
       { icon: "💡", name: "سازنده جوان", hint: "قسمت ۱۹ و مدل", earned: ep(19) && !!builder.modelDone },
-      { icon: "🤖", name: "طراح ایجنت", hint: "کارگاه روبو", earned: !!builder.agentDone },
+      { icon: "🤖", name: "طراح ایجنت", hint: "کارگاه روبو", earned: !!builder.agentDone || done.has("agent") },
       { icon: "🔥", name: "مسیر پیوسته", hint: "۷ روز برنامه", earned: planStreak(plan) >= 7 },
       { icon: "🏝️", name: "فاتح جزیره‌ها", hint: "آزمون قسمت ۲۰", earned: !!best },
     ];
@@ -1868,82 +1924,76 @@
     document.addEventListener("click", (event) => {
       const target = event.target;
 
-      const labPick = target.closest("[data-lab-pick]");
-      if (labPick) {
-        const index = Number(labPick.dataset.labPick);
-        if (labPicks.has(index)) labPicks.delete(index); else labPicks.add(index);
-        labPick.classList.toggle("is-selected", labPicks.has(index));
-        labPick.setAttribute("aria-pressed", labPicks.has(index) ? "true" : "false");
-        const result = document.getElementById("lab-result");
-        if (result) {
-          const kinds = Array.from(labPicks).map((i) => LAB_CARDS[i].kind);
-          result.textContent = kinds.length ? "روبو " + toFa(kinds.length) + " مثال دیده: " + kinds.join("، ") : "هنوز مثالی انتخاب نکرده‌ای. روی کارت‌ها بزن.";
-        }
-        return;
-      }
-
-      if (target.closest("[data-lab-guess]")) {
-        const result = document.getElementById("lab-result");
-        if (!result) return;
-        if (labPicks.size < 2) {
-          result.textContent = "روبو می‌گوید: مثال بیشتری نشانم بده تا بهتر حدس بزنم! ⭐";
-          return;
-        }
-        const kinds = Array.from(labPicks).map((i) => LAB_CARDS[i].kind);
-        const cats = kinds.filter((kind) => kind === "گربه").length;
-        const dogs = kinds.length - cats;
-        const guess = cats >= dogs ? "گربه 🐱" : "سگ 🐶";
-        result.innerHTML = "حدس روبو: <b>" + guess + "</b><br>چون از " + toFa(kinds.length) + " مثال، " + toFa(Math.max(cats, dogs)) + " تایش شبیه این بود. مثال بیشتر و درست‌تر یعنی حدس بهتر!";
-        markLabDone("data");
-        showToast("آزمایشگاه امروز انجام شد ⭐");
-        return;
-      }
-
-
       const labTab = target.closest("[data-lab-tab]");
       if (labTab) { activeLab = labTab.dataset.labTab; renderRoute(); return; }
-      const promptPart = target.closest("[data-prompt-part]");
-      if (promptPart) {
-        const i = Number(promptPart.dataset.promptPart);
-        if (promptPicks.has(i)) promptPicks.delete(i); else promptPicks.add(i);
-        promptPart.classList.toggle("is-selected", promptPicks.has(i));
-        promptPart.setAttribute("aria-pressed", promptPicks.has(i) ? "true" : "false");
-        const r = document.getElementById("prompt-result");
-        if (r) r.textContent = promptPicks.size ? "تکه‌های انتخاب‌شده: " + Array.from(promptPicks).map((x) => PROMPT_PARTS[x]).join(" | ") : "هنوز تکه‌ای انتخاب نشده است.";
+      const trainPick = target.closest("[data-train-pick]");
+      if (trainPick) {
+        const index = Number(trainPick.dataset.trainPick);
+        if (trainPicks.has(index)) trainPicks.delete(index); else trainPicks.add(index);
+        renderRoute();
         return;
       }
-      if (target.closest("[data-prompt-build]")) {
-        const r = document.getElementById("prompt-result");
+      if (target.closest("[data-train-lab]")) {
+        const r = document.getElementById("train-lab-result");
         if (!r) return;
-        if (promptPicks.size >= 3) {
-          r.innerHTML = "<b>دستور کامل شد ⭐</b><br>«یک پوستر بساز؛ " + Array.from(promptPicks).map((x) => PROMPT_PARTS[x]).join("؛ ") + ".»";
-          markLabDone("prompt"); showToast("آزمایشگاه دستور انجام شد ⭐");
-        } else r.textContent = "روبو می‌گوید دست‌کم سه تکه انتخاب کن تا دستور روشن شود.";
+        if (trainPicks.size !== 6) { r.textContent = "اول دقیقاً ۶ عکس انتخاب کن تا آموزش شروع شود."; return; }
+        const nature = Array.from(trainPicks).filter((i) => TRAIN_CARDS[i].type === "طبیعت").length;
+        const tech = 6 - nature;
+        const guess = tech >= nature ? "فناوری و ساخته انسان" : "طبیعت";
+        r.innerHTML = `<b>آموزش تمام شد:</b> ${toFa(nature)} عکس طبیعت و ${toFa(tech)} عکس فناوری به مدل دادی.<br><img class="lab-test-img" src="assets/labs/test.webp" alt="عکس تازه میدان بازی منصفانه" loading="lazy" decoding="async" /><br><b>عکس تازه:</b> میدان بازی منصفانه. <b>حدس مدل:</b> ${guess}.<br>${guess === "فناوری و ساخته انسان" ? "درست حدس زد؛ چون در داده آموزش، نمونه‌های فناوری کافی دیده بود." : "اشتباه حدس زد؛ چون بیشتر داده آموزش طبیعت بود و مدل به همان سمت کشیده شد. این همان سوگیری داده است."}`;
+        markLabDone("model"); showToast("آزمایشگاه آموزش مدل انجام شد ⭐");
         return;
       }
-      const newsChoice = target.closest("[data-news-choice]");
-      if (newsChoice) {
-        const r = document.getElementById("news-result");
-        if (!r) return;
-        if (newsChoice.dataset.newsChoice === "right") {
-          r.innerHTML = "<b>آفرین، کارآگاه روبو! 🔎</b><br>اول منبع، نویسنده و تاریخ را بررسی می‌کنیم؛ تکرار یک خبر دلیل درست بودنش نیست.";
-          markLabDone("news"); showToast("آزمایشگاه خبر انجام شد ⭐");
-        } else r.innerHTML = "<b>صبر کن! ✋</b><br>قبل از فرستادن، منبع و تاریخ خبر را بررسی کن.";
+      const promptLab = target.closest("[data-prompt-lab]");
+      if (promptLab) {
+        promptLabState[promptLab.dataset.promptLab] = promptLab.dataset.promptValue;
+        if (Object.keys(promptLabState).length === 3) markLabDone("prompt");
+        renderRoute();
         return;
       }
-      const privacyChoice = target.closest("[data-privacy-choice]");
-      if (privacyChoice) {
-        const id = privacyChoice.dataset.privacyChoice;
-        const r = document.getElementById("privacy-result");
+      const newsCheck = target.closest("[data-news-check]");
+      if (newsCheck) {
+        const index = Number(newsCheck.dataset.newsCheck);
+        if (newsChecks.has(index)) newsChecks.delete(index); else newsChecks.add(index);
+        renderRoute();
+        return;
+      }
+      if (target.closest("[data-news-decision]")) {
+        const r = document.getElementById("news-lab-result");
         if (!r) return;
-        if (id === "password" || id === "location") {
-          privacyPicks.add(id);
-          privacyChoice.classList.add("is-selected");
-          if (privacyPicks.size >= 2) {
-            r.innerHTML = "<b>سپر حریم کامل شد 🛡️</b><br>رمز، کد تأیید و موقعیت زنده را به برنامهٔ ناشناس نمی‌دهیم.";
-            markLabDone("privacy"); showToast("آزمایشگاه حریم انجام شد ⭐");
-          } else r.textContent = "درست است؛ یک گزینهٔ خطرناک دیگر هم پیدا کن.";
-        } else r.textContent = "این گزینه معمولاً خطرناک نیست؛ دنبال رمز و موقعیت زنده بگرد.";
+        if (newsChecks.size === 3) {
+          r.innerHTML = "<b>تصمیم درست.</b> منبع نامعلوم است، تاریخ ندارد و منبع دومی تأییدش نکرده؛ پس فرستادنش فقط شایعه را بزرگ می‌کند.";
+          markLabDone("news"); showToast("آزمایشگاه کارآگاه خبر انجام شد ⭐");
+        } else r.textContent = "هنوز هر سه بررسی کامل نشده است؛ قبل از تصمیم، منبع، تاریخ و منبع دوم را بررسی کن.";
+        return;
+      }
+      const privacyLab = target.closest("[data-privacy-lab]");
+      if (privacyLab) {
+        const index = Number(privacyLab.dataset.privacyLab);
+        if (privacySend.has(index)) privacySend.delete(index); else privacySend.add(index);
+        privacyTouched.add(index);
+        const dangerousSent = Array.from(privacySend).some((i) => PRIVACY_ITEMS[i].risk >= 35);
+        if (privacyTouched.size === PRIVACY_ITEMS.length && !dangerousSent) markLabDone("privacy");
+        renderRoute();
+        return;
+      }
+      const agentLab = target.closest("[data-agent-lab]");
+      if (agentLab) {
+        const key = agentLab.dataset.agentLab;
+        if (agentLabState[key] === agentLab.dataset.agentValue) delete agentLabState[key];
+        else agentLabState[key] = agentLab.dataset.agentValue;
+        renderRoute();
+        return;
+      }
+      if (target.closest("[data-run-agent-lab]")) {
+        const r = document.getElementById("agent-lab-result");
+        if (!r) return;
+        if (agentLabState["ابزار خطرناک"]) {
+          r.innerHTML = "<b>اجرا متوقف شد.</b> ایجنت کتابخانه به رمز حساب کاربر نیاز ندارد؛ دادن این ابزار خطرناک است. آن را بردار و دوباره اجرا کن.";
+        } else if (agentLabState["هدف"] && agentLabState["ابزار"] && agentLabState["قانون"]) {
+          r.innerHTML = "<b>ایجنت اجرا شد:</b> در فهرست کتابخانه گشت، سه کتاب مناسب سن کاربر پیدا کرد و قبل از رزرو از او اجازه گرفت. هیچ اطلاعات شخصی هم نخواست.";
+          markLabDone("agent"); showToast("آزمایشگاه ایجنت امن انجام شد ⭐");
+        } else r.textContent = "هنوز کامل نیست؛ هدف، ابزار فهرست کتابخانه و قانون ایمنی را انتخاب کن.";
         return;
       }
       const planLevel = target.closest("[data-plan-level]");
