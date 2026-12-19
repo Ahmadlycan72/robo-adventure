@@ -3,15 +3,15 @@
    پوستهٔ برنامه و محتوای خوانده‌شده را برای مطالعهٔ آفلاین نگه می‌دارد.
    ============================================================ */
 
-const SHELL_CACHE = "robo-shell-v36";
-const CONTENT_CACHE = "robo-content-v25";
+const SHELL_CACHE = "robo-shell-v37";
+const CONTENT_CACHE = "robo-content-v26";
 
 const SHELL = [
   "./",
   "./index.html",
   "./assets/styles.css?v=11",
   "./assets/theme-cinematic.css?v=1",
-  "./assets/app.js?v=35",
+  "./assets/app.js?v=36",
    "./assets/access.js?v=3",
    "./assets/auth.js?v=1",
   "./assets/fonts/Vazirmatn.woff2",
@@ -28,7 +28,7 @@ const SHELL = [
    "./data/episode-03.json",
    "./data/episode-04.json",
    "./data/episode-05.json",
-   "./data/episode-06.json", "./data/episode-07.json", "./data/episode-08.json", "./data/episode-09.json", "./data/episode-10.json", "./data/episode-11.json", "./data/episode-12.json", "./data/episode-13.json", "./data/episode-14.json", "./data/episode-15.json", "./data/episode-16.json", "./data/episode-17.json", "./data/episode-18.json",
+   "./data/episode-06.json", "./data/episode-07.json", "./data/episode-08.json", "./data/episode-09.json", "./data/episode-10.json", "./data/episode-11.json", "./data/episode-12.json", "./data/episode-13.json", "./data/episode-14.json", "./data/episode-15.json", "./data/episode-16.json", "./data/episode-17.json", "./data/episode-18.json", "./data/episode-19.json",
 ];
 
 self.addEventListener("install", (event) => {
