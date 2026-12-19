@@ -6,9 +6,9 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.23.0";
+  const APP_VERSION = "1.23.1";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v38";
+  const CONTENT_CACHE = "robo-content-v39";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -1018,7 +1018,7 @@
     const trainCards = TRAIN_CARDS.map((card, index) => `<button type="button" class="lab-photo-card${trainPicks.has(index) ? " is-selected" : ""}" data-train-pick="${index}" aria-pressed="${trainPicks.has(index)}"><img src="assets/labs/${card.img}.webp" alt="${esc(card.name)}" loading="lazy" decoding="async" /><span><b>${esc(card.name)}</b><br>دسته: ${esc(card.type)}${trainPicks.has(index) ? " ✓" : ""}</span></button>`).join("");
     const promptGroups = PROMPT_CHOICES.map((group) => `<p class="lab-choice-title"><b>${group.title}</b></p>` + group.options.map((option) => `<button type="button" class="lab-choice${promptLabState[group.key] === option ? " is-selected" : ""}" data-prompt-lab="${esc(group.key)}" data-prompt-value="${esc(option)}" aria-pressed="${promptLabState[group.key] === option}">${esc(option)}</button>`).join("")).join("");
     const promptEntries = Object.entries(promptLabState);
-    const newsChecks = NEWS_CHECKS.map((check, index) => `<button type="button" class="lab-choice${newsChecks.has(index) ? " is-selected" : ""}" data-news-check="${index}" aria-pressed="${newsChecks.has(index)}">${esc(check)}</button>`).join("");
+    const newsCheckButtons = NEWS_CHECKS.map((check, index) => `<button type="button" class="lab-choice${newsChecks.has(index) ? " is-selected" : ""}" data-news-check="${index}" aria-pressed="${newsChecks.has(index)}">${esc(check)}</button>`).join("");
     const privacyItems = PRIVACY_ITEMS.map((item, index) => `<button type="button" class="lab-choice${privacySend.has(index) ? " is-selected" : ""}" data-privacy-lab="${index}" aria-pressed="${privacySend.has(index)}">${privacySend.has(index) ? "می‌فرستم" : "نمی‌فرستم"}: ${esc(item.name)}</button>`).join("");
     const privacyRisk = Math.min(100, Array.from(privacySend).reduce((sum, index) => sum + PRIVACY_ITEMS[index].risk, 0));
     const agentGroups = AGENT_LAB_CHOICES.map((group) => `<p class="lab-choice-title"><b>${group.title}</b></p>` + group.options.map((option) => `<button type="button" class="lab-choice${agentLabState[group.key] === option ? " is-selected" : ""}" data-agent-lab="${esc(group.key)}" data-agent-value="${esc(option)}" aria-pressed="${agentLabState[group.key] === option}">${esc(option)}</button>`).join("")).join("");
@@ -1032,7 +1032,7 @@
         <figure class="lab-poster"><img src="assets/labs/poster.webp" alt="روبو، سارا و کیان در کارگاه سازنده" loading="lazy" decoding="async" /><figcaption id="poster-lab-text">${promptEntries.length ? promptEntries.map(([key, value]) => `<b>${esc(key)}:</b> ${esc(value)}`).join("<br>") : "هنوز دستوری نساخته‌ای؛ از سمت راست انتخاب کن."}</figcaption></figure></div>
         <p class="lab-result" id="prompt-lab-result" role="status">امتیاز وضوح دستور: ${toFa(promptEntries.length)} از ${toFa(3)}.${promptEntries.length === 3 ? " دستور کامل شد؛ حالا هوش مصنوعی دقیقاً می‌داند چه بسازد." : " هر انتخاب، یک بخش نامعلوم را معلوم می‌کند."}</p>`,
       news: `${labHead(3, "کارآگاه خبر", "<b>مأموریت روبو:</b> این پیام در گروه مدرسه پخش شده است. قبل از فرستادن برای بقیه، سه نشانه را بررسی کن: چه کسی گفته، چه تاریخی دارد و منبع دیگری هم آن را تأیید می‌کند یا نه.", ["پیام را کامل بخوان.", "هر سه بررسی را انجام بده.", "تصمیم بگیر: بفرستم یا نه؟"])}
-        <div class="lab-split"><div class="lab-phone"><small>گروه مدرسه · فرستنده: حساب بدون نام · بدون تاریخ</small><h4>جشنواره مدرسه لغو شد!</h4><p>همه برنامه‌های فردا لغو شده. سریع برای همه بفرستید تا کسی بی‌خبر نماند!</p><p><b>بررسی‌های تو:</b></p>${newsChecks}</div>
+        <div class="lab-split"><div class="lab-phone"><small>گروه مدرسه · فرستنده: حساب بدون نام · بدون تاریخ</small><h4>جشنواره مدرسه لغو شد!</h4><p>همه برنامه‌های فردا لغو شده. سریع برای همه بفرستید تا کسی بی‌خبر نماند!</p><p><b>بررسی‌های تو:</b></p>${newsCheckButtons}</div>
         <img class="lab-side-img" src="assets/labs/news.webp" alt="روبو، سارا و کیان در حال بررسی خبر جشنواره" loading="lazy" decoding="async" /></div>
         <button type="button" class="btn btn--gold lab-guess" data-news-decision>تصمیم من: فعلاً نمی‌فرستم</button>
         <p class="lab-result" id="news-lab-result" role="status">هنوز تصمیم نگرفته‌ای. اول هر سه بررسی را انجام بده.</p>`,
