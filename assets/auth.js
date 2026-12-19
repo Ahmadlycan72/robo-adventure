@@ -226,7 +226,7 @@
           '<label for="robo-auth-username">یوزرنیم</label>' +
           '<input id="robo-auth-username" name="username" autocomplete="username" autocapitalize="none"' +
             ' autocorrect="off" spellcheck="false" placeholder="مثلاً robo_hero" maxlength="24">' +
-          '<p class="robo-auth-hint">حروف انگلیسی، عدد، نقطه، خط تیره و زیرخط؛ بین ۳ تا ۲۴ حرف. ایمیل و موبایل لازم نیست! 🎉</p>' +
+          '<p class="robo-auth-hint">حروف انگلیسی، عدد، نقطه، خط تیره و زیرخط؛ بین ۳ تا ۲۴ حرف. ایمیل و موبایل لازم نیست! 🎉 نام کاربری و بهترین نشانت در Supabase ذخیره می‌شود تا در ورود بعدی دیده شود.</p>' +
           '<label for="robo-auth-password">پسورد</label>' +
           '<input id="robo-auth-password" name="password" type="password" autocomplete="current-password"' +
             ' placeholder="حداقل ۶ حرف">' +

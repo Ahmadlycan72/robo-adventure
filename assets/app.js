@@ -1,15 +1,14 @@
 /* ============================================================
-   ماجراجویی روبو — منطق برنامه
-   بدون تبلیغ، بدون ردیابی، بدون لینک بیرونی
+   ماجراجویی‌های روبو — منطق برنامه
+   بدون تبلیغ، بدون چت و کامنت، بدون لینک بیرونی
    ============================================================ */
 
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.13.0";
-  const DATA_URL = "data/episodes.json";
+  const APP_VERSION = "1.14.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v28";
+  const CONTENT_CACHE = "robo-content-v29";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -238,6 +237,10 @@
       attempt.locked = attempt.locked.map((_, i) => !!(saved.locked && saved.locked[i]) && attempt.answers[i] !== null);
       attempt.completedAt = saved.completedAt || null;
       attempt.score = Number.isInteger(saved.score) ? saved.score : null;
+      if (attempt.completedAt && !attempt.answers.every((answer, i) => answer !== null && attempt.locked[i])) {
+        attempt.completedAt = null;
+        attempt.score = null;
+      }
     }
     state.exam = attempt;
     state.examOwner = owner;
@@ -266,9 +269,15 @@
     const attempt = ensureExam(episode);
     return !!attempt && attempt.answers.every((answer) => answer !== null);
   }
+  /* نشان فقط وقتی ثبت می‌شود که هر ۹ پاسخ با رفتن به صفحهٔ بعد قفل شده باشد؛
+     انتخابِ صفحهٔ ۹ بدون رفتن به صفحهٔ ۱۰ هنوز نهایی نیست. */
+  function examFinalized(episode) {
+    const attempt = ensureExam(episode);
+    return !!attempt && attempt.answers.every((answer, i) => answer !== null && attempt.locked[i]);
+  }
   function firstUnansweredPage(episode) {
     const attempt = ensureExam(episode);
-    const index = attempt ? attempt.answers.findIndex((answer) => answer === null) : -1;
+    const index = attempt ? attempt.answers.findIndex((answer, i) => answer === null || !attempt.locked[i]) : -1;
     return index >= 0 ? examQuestions(episode)[index].page : (episode.pages || []).length;
   }
   function badgeForScore(episode, score) {
@@ -282,8 +291,39 @@
   function badgeById(id) {
     return DEFAULT_BADGES.find((badge) => badge.id === id) || null;
   }
+  function transferGuestBadge(owner) {
+    if (!owner || owner === "guest") return;
+    const map = readJSON(KEYS.examBadge, {});
+    if (!map || typeof map !== "object" || Array.isArray(map)) return;
+    const guest = map.guest;
+    if (!guest || !Number.isInteger(guest.bestScore)) return;
+    /* نشان مهمان فقط یک بار و به نخستین حسابی که پس از گرفتنش وارد می‌شود منتقل می‌شود؛
+       نسخهٔ مهمان روی دستگاه می‌ماند تا پس از خروج، بلیط مهمان خالی نشود. */
+    if (guest.transferredTo && guest.transferredTo !== owner) return;
+    const current = map[owner];
+    let changed = false;
+    if (!current || guest.bestScore > current.bestScore) {
+      map[owner] = { bestScore: guest.bestScore, badgeId: guest.badgeId, emoji: guest.emoji, name: guest.name, earnedAt: guest.earnedAt };
+      changed = true;
+    }
+    if (guest.transferredTo !== owner) {
+      map.guest = { ...guest, transferredTo: owner };
+      changed = true;
+    }
+    if (changed) {
+      writeJSON(KEYS.examBadge, map);
+      const best = map[owner];
+      const badge = badgeById(best.badgeId) || badgeForScore(null, best.bestScore);
+      try {
+        if (window.RoboAuth && typeof window.RoboAuth.recordSeasonBadge === "function") {
+          window.RoboAuth.recordSeasonBadge({ bestScore: best.bestScore, badgeId: badge.id, emoji: badge.emoji, name: badge.name, earnedAt: best.earnedAt }).catch(() => {});
+        }
+      } catch (error) { /* نشان روی همین دستگاه منتقل شده است */ }
+    }
+  }
   function loadBestBadge() {
     const owner = examOwner();
+    transferGuestBadge(owner);
     const map = readJSON(KEYS.examBadge, {});
     let best = map && typeof map === "object" ? map[owner] : null;
     try {
@@ -351,16 +391,21 @@
   function examResultHTML(episode, page) {
     const attempt = ensureExam(episode);
     const questions = examQuestions(episode);
-    if (!attempt || !examComplete(episode)) {
-      return `<section class="exam-box exam-result"><h3>آزمون هنوز کامل نشده است</h3><p>برای دیدن نتیجه و نشان، هر ${toFa(questions.length)} سؤال را پاسخ بده.</p><button class="btn btn--primary" type="button" data-exam-goto="${firstUnansweredPage(episode)}">رفتن به سؤال بی‌پاسخ</button></section>`;
+    if (!attempt || !examFinalized(episode)) {
+      const needsLock = examComplete(episode);
+      return `<section class="exam-box exam-result"><h3>آزمون هنوز کامل نشده است</h3><p>${needsLock ? "هر ۹ گزینه را انتخاب کرده‌ای، اما پاسخ صفحهٔ ۹ هنوز ثبت نهایی نشده است. به صفحهٔ ۹ برگرد و با دکمهٔ «دیدن نتیجه و نشان» آن را ثبت کن؛ نشان فقط بعد از ثبت نهایی اعلام می‌شود." : `برای دیدن نتیجه و نشان، هر ${toFa(questions.length)} سؤال را پاسخ بده و پاسخ هر صفحه را با رفتن به صفحهٔ بعد ثبت کن.`}</p><button class="btn btn--primary" type="button" data-exam-goto="${firstUnansweredPage(episode)}">${needsLock ? "رفتن به صفحهٔ ۹ برای ثبت نهایی" : "رفتن به سؤال بی‌پاسخ"}</button></section>`;
     }
     const score = examScore(episode);
     const badge = badgeForScore(episode, score);
     const best = loadBestBadge();
-    const wrong = questions.map((item, i) => ({ item, i })).filter(({ item, i }) => attempt.answers[i] !== item.exam.correctIndex);
-    const reviewHTML = wrong.length
-      ? `<div class="exam-review"><h4>نکته‌های مرور تو</h4>${wrong.map(({ item, i }) => `<div class="exam-review__item"><strong>ایستگاه ${toFa(i + 1)} ـ ${esc(item.title)}</strong><p>${esc(item.exam.explanation)}</p><p class="exam-review__note">${esc(item.exam.stationNote)}</p><span>مرور: ${esc(item.exam.review)}</span></div>`).join("")}</div>`
-      : `<p class="exam-result__perfect">🎉 همهٔ ایستگاه‌ها را درست گذراندی!</p>`;
+    const letters = ["الف", "ب", "ج", "د"];
+    const allCorrect = questions.every((item, i) => attempt.answers[i] === item.exam.correctIndex);
+    const reviewHTML = `<div class="exam-review"><h4>پاسخ‌نامه و بازخورد آزمون</h4>${allCorrect ? `<p class="exam-result__perfect">🎉 همهٔ ایستگاه‌ها را درست گذراندی!</p>` : ""}${questions.map((item, i) => {
+      const yours = attempt.answers[i];
+      const correct = item.exam.correctIndex;
+      const isCorrect = yours === correct;
+      return `<div class="exam-review__item"><strong>ایستگاه ${toFa(i + 1)} ـ ${esc(item.title)} ${isCorrect ? "✅" : "🔁"}</strong><p>${esc(item.exam.question)}</p><p>پاسخ تو: ${letters[yours]} ـ ${esc(item.exam.options[yours])}</p><p>پاسخ درست: ${letters[correct]} ـ ${esc(item.exam.options[correct])}</p><p>${esc(item.exam.explanation)}</p><p class="exam-review__note">${esc(item.exam.stationNote)}</p><span>مرور: ${esc(item.exam.review)}</span></div>`;
+    }).join("")}</div>`;
     return `<section class="exam-box exam-result" aria-label="نتیجهٔ آزمون فصل اول">
       <p class="exam-result__score">نتیجهٔ تو: <strong>${toFa(score)} از ${toFa(questions.length)}</strong></p>
       <div class="exam-badge"><img class="exam-badge__medallion" src="${esc(badge.image)}" alt="گردن‌آویز نشان ${esc(badge.name)}" /><div><p class="exam-badge__label">نشان افتخار تو • ${toFa(badgePercent(score, questions.length))}٪ پاسخ درست</p><h3>${esc(badge.name)}</h3><p>${esc(badge.description)}</p></div></div>
@@ -381,7 +426,7 @@
       number,
       title: book.title || "قسمت " + number,
       summary: book.subtitle || "",
-      minutes: Math.max(3, Math.round(textLength / 450) + 1),
+      minutes: Number(book.readingMinutes) > 0 ? Math.round(Number(book.readingMinutes)) : Math.max(3, Math.round(textLength / 450) + 1),
       image: images[0] || "",
       images,
       imageAlt: book.title || "",
@@ -389,7 +434,7 @@
       pages,
       challenge: book.challenge || null,
       safety: book.safety || "",
-      closingQuestion: book.closingQuestion || "",       learningGoal: book.learningGoal || "",       comprehensionCheck: book.comprehensionCheck || null,       successCriteria: book.successCriteria || "",       deeperLook: book.deeperLook || "", recap: book.recap || "", readingMinutes: book.readingMinutes || null, readingTimeLabel: book.readingTimeLabel || "", challengeMinutes: book.challengeMinutes || null, parentNote: book.parentNote || "", examRule: book.examRule || "", badges: Array.isArray(book.badges) ? book.badges : [],
+      closingQuestion: book.closingQuestion || "",       learningGoal: book.learningGoal || "",       comprehensionCheck: book.comprehensionCheck || null,       successCriteria: book.successCriteria || "",       deeperLook: book.deeperLook || "", recap: book.recap || "", readingMinutes: book.readingMinutes || null, readingTimeLabel: book.readingTimeLabel || (book.readingMinutesLabel ? `خواندن: ${book.readingMinutesLabel}` : ""), challengeMinutes: book.challengeMinutes || null, parentNote: book.parentNote || "", examRule: book.examRule || "", badges: Array.isArray(book.badges) ? book.badges : [],
       ageRange: book.ageRange || "",
       source: "episode-01.json",
     };
@@ -471,17 +516,13 @@
     const bookRequest = BOOK_URLS.map((url) =>
       fetchJsonWithCache(url, KEYS.bookCache + url, (json) => json && Array.isArray(json.pages) && json.pages.length > 0)
     );
-    const [episodesResult, ...bookResults] = await Promise.allSettled([
-      fetchJsonWithCache(DATA_URL, KEYS.data, (json) => json && Array.isArray(json.episodes)),
-      ...bookRequest,
-    ]);
-    const episodesData = episodesResult.status === "fulfilled" ? episodesResult.value : null;
+    const bookResults = await Promise.allSettled(bookRequest);
     const books = bookResults
       .filter((result) => result.status === "fulfilled" && result.value)
       .map((result) => result.value);
     const firstError =
-      [episodesResult, ...bookResults].find((result) => result.status === "rejected")?.reason || null;
-    if (!episodesData && !books.length) {
+      bookResults.find((result) => result.status === "rejected")?.reason || null;
+    if (!books.length) {
       throw firstError || new Error("داده در دسترس نیست");
     }
 
@@ -490,21 +531,16 @@
       const episode = bookToEpisode(book);
       if (!merged.some((item) => item.id === episode.id)) merged.push(episode);
     }
-    if (episodesData) {
-      for (const episode of episodesData.episodes) {
-        if (!merged.some((item) => item.id === episode.id)) merged.push(episode);
-      }
-    }
 
     const defaultSeries = {
-      appName: "ماجراجویی روبو",
-      title: "ماجراجویی روبو و هوش مصنوعی",
+      appName: "ماجراجویی‌های روبو",
+      title: "ماجراجویی‌های روبو؛ آموزش هوش مصنوعی",
       tagline: "با روبو یاد بگیر چطور با هوش مصنوعی داستان بسازی، نقاشی کنی، معما طراحی کنی و جواب‌های ساختگی را تشخیص بدهی!",
       totalEpisodes: 20,
       ageRange: "۱۰ تا ۱۵ سال",
     };
-    state.data = episodesData || { series: defaultSeries, episodes: [] };
-    state.series = Object.assign({}, defaultSeries, (episodesData && episodesData.series) || {});
+    state.data = { series: defaultSeries, episodes: [] };
+    state.series = defaultSeries;
     state.episodes = merged.sort((a, b) => Number(a.number) - Number(b.number));
     state.loading = false;
     state.error = null;
@@ -554,10 +590,10 @@
         if (episode.book && Array.isArray(episode.pages) && episode.pages.length) {
           ensureExam(episode);
           let startPage = getSavedBookPage(episode);
-          if (isExamEpisode(episode) && startPage >= episode.pages.length && !examComplete(episode)) {
+          if (isExamEpisode(episode) && startPage >= episode.pages.length && !examFinalized(episode)) {
             startPage = firstUnansweredPage(episode);
           }
-          if (isExamEpisode(episode) && examComplete(episode) && state.exam && !state.exam.completedAt) {
+          if (isExamEpisode(episode) && examFinalized(episode) && state.exam && !state.exam.completedAt) {
             state.exam.completedAt = new Date().toISOString();
             state.exam.score = examScore(episode);
             saveExamAttempt();
@@ -607,19 +643,20 @@
 
     let progressSub;
     if (available === 0) {
-      progressSub = "هنوز قسمتی از کانال منتشر نشده است.";
+      progressSub = "قسمت‌ها در حال بارگذاری‌اند؛ اگر نیامدند، اتصال اینترنت را بررسی کن.";
     } else if (fullyComplete) {
       progressSub = `${toFa(readCount)} از ${toFa(total)} قسمت را خوانده‌ای؛ آفرین، همهٔ ماجراجویی را تمام کردی! 🎉`;
     } else if (allAvailableRead) {
-      progressSub = `${toFa(readCount)} از ${toFa(total)} قسمت را خوانده‌ای؛ همهٔ قسمت‌های منتشرشده را تمام کردی. قسمت‌های بعدی به‌زودی اضافه می‌شوند.`;
+      progressSub = `${toFa(readCount)} از ${toFa(total)} قسمت را خوانده‌ای؛ همهٔ قسمت‌های در دسترس را تمام کردی.`;
     } else {
       progressSub = `${toFa(readCount)} از ${toFa(total)} قسمت را خوانده‌ای.`;
     }
 
     let sideHTML;
     if (available === 0) {
-      sideHTML = `<span class="progress-card__next-label">به‌زودی</span>
-        <span class="progress-card__next-title">اولین قسمت‌های واقعی مجموعه از کانال اضافه می‌شوند.</span>`;
+      sideHTML = `<span class="progress-card__next-label">فصل اول</span>
+        <span class="progress-card__next-title">هر ۲۰ قسمت فصل اول «جزیره‌های شناور» منتشر شده‌اند.</span>
+        <a class="btn btn--gold btn--sm" href="#/season/1">دیدن قسمت‌های فصل اول ${ICONS.arrow}</a>`;
     } else if (nextEpisode) {
       sideHTML = `<span class="progress-card__next-label">قسمت بعدی برای تو</span>
         <span class="progress-card__next-title">${esc(nextEpisode.title)}</span>
@@ -629,8 +666,8 @@
         <span class="progress-card__next-title">همهٔ ${toFa(total)} قسمت را خوانده‌ای!</span>
         <a class="btn btn--gold btn--sm" href="#/season/1">مرور فصل اول</a>`;
     } else {
-      sideHTML = `<span class="progress-card__next-label">قسمت‌های بعدی</span>
-        <span class="progress-card__next-title">همهٔ قسمت‌های منتشرشده را خوانده‌ای؛ قسمت‌های بعدی به‌زودی اضافه می‌شوند.</span>
+      sideHTML = `<span class="progress-card__next-label">فصل اول</span>
+        <span class="progress-card__next-title">همهٔ قسمت‌های در دسترس را خوانده‌ای؛ هر ۲۰ قسمت فصل اول منتشر شده‌اند.</span>
         <a class="btn btn--gold btn--sm" href="#/season/1">مرور فصل اول</a>`;
     }
 
@@ -641,7 +678,7 @@
           <img class="hero__image" src="assets/robo-main-banner.webp?v=3" alt="روبوی قسمت اول، سارا و کیان رو به جزیره‌های شناور و دنیای هوش مصنوعی؛ ماجراجویی‌های روبو، داستان، تصویر و چالش برای ۱۰ تا ۱۵ سال" width="2048" height="1152" fetchpriority="high" />
         </section>
 
-        <section class="section season-entry" aria-label="فصل‌های ماجراجویی روبو">
+        <section class="section season-entry" aria-label="فصل‌های ماجراجویی‌های روبو">
           <div class="section__head">
             <div>
               <h2 class="section__title">فصل‌های ماجراجویی</h2>
@@ -650,12 +687,12 @@
           </div>
           <a class="season-card" href="#/season/1" aria-label="فصل اول، جزیره‌های شناور، مشاهدهٔ هر ۲۰ قسمت">
             <span class="season-card__cover">
-              <img src="assets/robo-world.webp" alt="دنیای جزیره‌های شناور روبو" loading="lazy" width="960" height="540" />
+              <img src="assets/robo-world.webp" alt="دنیای جزیره‌های شناور روبو" loading="lazy" decoding="async" />
               <span class="season-card__badge">${ICONS.book} فصل ۱</span>
             </span>
             <span class="season-card__body">
               <strong class="season-card__title">فصل اول: جزیره‌های شناور</strong>
-              <span class="season-card__summary">هر ${toFa(total)} قسمت ماجراجویی روبو و هوش مصنوعی در این فصل کنار هم هستند.</span>
+              <span class="season-card__summary">هر ${toFa(total)} قسمت «ماجراجویی‌های روبو» در این فصل کنار هم هستند؛ فصل اول کامل منتشر شده است.</span>
               <span class="season-card__meta">
                 <span>${ICONS.book} ${toFa(available)} از ${toFa(total)} قسمت منتشر شده</span>
                 <span>${ICONS.check} ${toFa(readCount)} قسمت خوانده‌ای</span>
@@ -696,7 +733,7 @@
           </div>
           <div class="feature">
             <span class="feature__icon">${ICONS.shield}</span>
-            <div><h3 class="feature__title">فضای امن</h3><p class="feature__text">بدون تبلیغ، چت، کامنت، لینک بیرونی و ردیابی</p></div>
+            <div><h3 class="feature__title">فضای امن</h3><p class="feature__text">بدون تبلیغ، چت، کامنت و لینک بیرونی</p></div>
           </div>
         </section>
 
@@ -709,7 +746,7 @@
     return `
       <a class="ep-card" href="#/episode/${episode.id}">
         <span class="ep-card__cover">
-          ${cover ? `<img class="ep-card__img" src="${esc(cover)}" alt="${esc(episode.imageAlt || episode.title)}" loading="lazy" width="640" height="400" />` : ""}
+          ${cover ? `<img class="ep-card__img" src="${esc(cover)}" alt="${esc(episode.imageAlt || episode.title)}" loading="lazy" decoding="async" />` : ""}
           <span class="ep-card__num">قسمت ${toFa(episode.number)}</span>
           ${isRead ? `<span class="ep-card__read" title="خوانده‌شده">${ICONS.check}</span>` : ""}
         </span>
@@ -744,7 +781,7 @@
 
     let listHTML;
     if (available === 0) {
-      listHTML = `<div class="empty-state">هنوز هیچ قسمتی از مجموعهٔ روبو از کانال منتشر نشده است. به‌محض انتشار، قسمت‌های واقعی با متن و تصویر خودشان همین‌جا نمایش داده می‌شوند.</div>`;
+      listHTML = `<div class="empty-state">قسمت‌ها بارگذاری نشدند. اتصال اینترنت را بررسی کن و دوباره تلاش کن؛ هر ۲۰ قسمت فصل اول منتشر شده‌اند.</div>`;
     } else if (filtered.length) {
       listHTML = filtered.map((episode) => episode.comingSoon ? comingSoonRowHTML(episode.number) : epRowHTML(episode)).join("");
     } else {
@@ -766,9 +803,9 @@
       <div class="page page--episodes" id="episodes-page">
         <div class="page-head">
           <div>
-            <p class="eyebrow">${ICONS.book} فصل ۱ از ماجراجویی روبو</p>
+            <p class="eyebrow">${ICONS.book} فصل ۱ از ماجراجویی‌های روبو</p>
             <h1>فصل اول: جزیره‌های شناور</h1>
-            <p>هر ۲۰ قسمت فصل اول اینجاست؛ قسمت‌های منتشرشده را می‌توانی بخوانی و قسمت‌های بعدی هم به همین فهرست اضافه می‌شوند.</p>
+            <p>هر ۲۰ قسمت فصل اول منتشر شده و اینجاست؛ از قسمت اول شروع کن و تا جشن جزیره‌های روشن و آزمون پایانی پیش برو.</p>
           </div>
           <div class="mini-progress" aria-label="پیشرفت مطالعه">
             <div class="mini-progress__row"><span>${toFa(readCount)} از ${toFa(total)} قسمت</span><span>${toFa(percent)}٪</span></div>
@@ -782,14 +819,14 @@
 
   function comingSoonRowHTML(number) {
     return `
-      <div class="ep-row ep-row--coming" aria-label="قسمت ${toFa(number)}، به‌زودی منتشر می‌شود">
+      <div class="ep-row ep-row--coming" aria-label="قسمت ${toFa(number)}، در حال حاضر در دسترس نیست">
         <span class="ep-row__thumb ep-row__thumb--coming">
           <span class="ep-row__num">${toFa(number)}</span>
         </span>
         <span class="ep-row__body">
           <strong class="ep-row__title">قسمت ${toFa(number)}</strong>
-          <span class="ep-row__summary">این قسمت هنوز منتشر نشده و به‌زودی به فصل اول اضافه می‌شود.</span>
-          <span class="ep-row__meta"><span class="status-pill">${ICONS.clock} به‌زودی</span></span>
+          <span class="ep-row__summary">این قسمت الان در دسترس نیست؛ اتصال اینترنت را بررسی کن و صفحه را تازه کن.</span>
+          <span class="ep-row__meta"><span class="status-pill">${ICONS.clock} در دسترس نیست</span></span>
         </span>
       </div>`;
   }
@@ -801,7 +838,7 @@
     return `
       <a class="ep-row ${isRead ? "is-read" : ""}" href="#/episode/${episode.id}">
         <span class="ep-row__thumb">
-          ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" width="256" height="168" />` : ""}
+          ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" decoding="async" />` : ""}
           <span class="ep-row__num">${toFa(episode.number)}</span>
         </span>
         <span class="ep-row__body">
@@ -876,7 +913,7 @@
       const total = getPlannedTotal();
       const ending =
         state.episodes.length < total
-          ? "همهٔ قسمت‌های منتشرشده را خوانده‌ای؛ منتظر قسمت‌های بعدی باش!"
+          ? "همهٔ قسمت‌های در دسترس را خوانده‌ای!"
           : "به پایان ماجراجویی رسیدی!";
       return `
         <div class="read-box">
@@ -969,7 +1006,7 @@
     const isLast = current >= total;
     const examIndex = page.exam ? examQuestions(episode).findIndex((item) => item.page === page.page) : -1;
     const examAnswered = !page.exam || (state.exam && state.exam.answers[examIndex] !== null);
-    const examDone = !isExamEpisode(episode) || examComplete(episode);
+    const examDone = !isExamEpisode(episode) || examFinalized(episode);
     return `
       ${current <= 1 ? episodeIntroHTML(episode) : ""}<article class="book-sheet">
         <div class="book-progress">
@@ -977,7 +1014,7 @@
           <div class="progress-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="${current}" aria-label="پیشرفت کتاب"><i style="width:${percent}%"></i></div>
         </div>
         <figure class="book-figure">
-          <img class="book-img" src="${esc(page.image)}" alt="${esc(page.altText || page.title || "")}" width="1200" height="800" />
+          <img class="book-img" src="${esc(page.image)}" alt="${esc(page.altText || page.title || "")}" decoding="async" />
         </figure>
         <div class="book-copy">
           <h2 class="book-page-title">${esc(page.title)}</h2>
@@ -1059,13 +1096,13 @@
       : `<span class="ep-nav__link ep-nav__link--disabled"><span><span class="ep-nav__label">قسمت قبلی</span><span class="ep-nav__title">قسمت اول هستی!</span></span></span>`;
     const nextHTML = next
       ? `<a class="ep-nav__link ep-nav__link--next" href="#/episode/${next.id}"><span><span class="ep-nav__label">قسمت بعدی</span><span class="ep-nav__title">${esc(next.title)}</span></span>${ICONS.arrow}</a>`
-      : `<span class="ep-nav__link ep-nav__link--next ep-nav__link--disabled"><span><span class="ep-nav__label">قسمت بعدی</span><span class="ep-nav__title">آخرین قسمت منتشرشده بود!</span></span></span>`;
+      : `<span class="ep-nav__link ep-nav__link--next ep-nav__link--disabled"><span><span class="ep-nav__label">قسمت بعدی</span><span class="ep-nav__title">آخرین قسمت فصل اول بود!</span></span></span>`;
 
     return `
       <div class="page episode">
         <a class="ep-back" href="#/season/1">${ICONS.arrow} فصل اول</a>
         <div class="ep-hero">
-          ${heroImage ? `<img class="ep-hero__img" src="${esc(heroImage)}" alt="${esc(episode.imageAlt || episode.title)}" width="1280" height="800" />` : ""}
+          ${heroImage ? `<img class="ep-hero__img" src="${esc(heroImage)}" alt="${esc(episode.imageAlt || episode.title)}" decoding="async" />` : ""}
           <div class="ep-hero__overlay"></div>
           <div class="ep-hero__badges">
             <span class="ep-hero__badge">${ICONS.spark} قسمت ${toFa(episode.number)} از ${toFa(total)}</span>
@@ -1073,7 +1110,7 @@
           </div>
         </div>
         <article class="ep-article">
-          <span class="ep-kicker">${ICONS.spark} ماجراجویی روبو و هوش مصنوعی</span>
+          <span class="ep-kicker">${ICONS.spark} ماجراجویی‌های روبو؛ آموزش هوش مصنوعی</span>
           <h1 class="ep-title">${esc(episode.title)}</h1>
           ${episode.summary && !episode.bodyText ? `<p class="ep-lead">${esc(episode.summary)}</p>` : ""}
           <div class="ep-meta">
@@ -1170,13 +1207,14 @@
         <div class="parent-grid">
           <section class="panel panel--wide">
             <h2 class="panel__title">${ICONS.shield} دربارهٔ این برنامه</h2>
-            <p class="panel__text">«ماجراجویی روبو» یک مجموعهٔ ${toFa(total)} قسمتی آموزش هوش مصنوعی برای نوجوانان ۱۰ تا ۱۵ سال است. هر قسمت شامل متن آموزشی، تصویر و یک چالش دو سطحی است.</p>
+            <p class="panel__text">«ماجراجویی‌های روبو» یک مجموعهٔ ${toFa(total)} قسمتی آموزش هوش مصنوعی برای نوجوانان ۱۰ تا ۱۵ سال است. هر قسمت شامل متن آموزشی، تصویر و یک چالش دو سطحی است.</p>
             <ul class="info-list">
               <li>بدون تبلیغات</li>
               <li>بدون چت و کامنت</li>
               <li>بدون لینک بیرونی</li>
-              <li>بدون ردیابی و جمع‌آوری اطلاعات شخصی</li>
-              <li>پیشرفت فقط روی همین دستگاه ذخیره می‌شود</li>
+              <li>بدون تبلیغات، چت، کامنت و لینک بیرونی؛ ایمیل و شمارهٔ موبایل خواسته نمی‌شود</li>
+              <li>پیشرفت خواندن و پاسخ‌های آزمون روی همین دستگاه ذخیره می‌شود</li>
+              <li>اگر حساب کاربری ساخته شود، نام کاربری و بهترین نشان فصل اول در سرویس Supabase ذخیره می‌شود تا در ورود بعدی همان نشان در پروفایل دیده شود؛ بدون حساب، نشان فقط روی همین دستگاه می‌ماند</li>
               <li>محتوای خوانده‌شده برای مطالعهٔ آفلاین ذخیره می‌شود</li>
             </ul>
           </section>
@@ -1192,7 +1230,7 @@
 
           <section class="panel">
             <h2 class="panel__title">${ICONS.chart} پیشرفت مطالعه</h2>
-            <p class="panel__text">${toFa(readCount)} از ${toFa(total)} قسمت خوانده شده است.${available < total ? ` (${toFa(available)} قسمت تاکنون از کانال منتشر شده)` : ""}</p>
+            <p class="panel__text">${toFa(readCount)} از ${toFa(total)} قسمت خوانده شده است.${available < total ? ` (${toFa(available)} قسمت در حال حاضر در دسترس است)` : ""}</p>
             ${profileBadgeHTML()}
             <div class="panel-actions">
               <button class="btn btn--danger btn--sm" type="button" data-reset-progress>بازنشانی پیشرفت</button>
@@ -1215,7 +1253,7 @@
             </div>
             <div class="version-line">
               <span>نسخهٔ برنامه: ${toFa(version)}</span>
-              <span>ماجراجویی روبو • ${toFa(total)} قسمت</span>
+              <span>ماجراجویی‌های روبو • ${toFa(total)} قسمت</span>
             </div>
           </section>
         </div>
@@ -1274,11 +1312,11 @@
       .exam-review__item p{margin:4px 0;line-height:2}.exam-review__item span{color:var(--turquoise);font-weight:800;font-size:.85rem}
       .exam-review__note{color:var(--muted)}
       .exam-result [data-exam-retake]{margin-top:16px}.exam-after{margin-top:18px}
-      .exam-badge__medallion{flex:none;width:128px;height:160px;object-fit:cover;border-radius:18px;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+      .exam-badge__medallion{flex:none;width:128px;height:160px;object-fit:contain;background:transparent;border-radius:18px;box-shadow:0 12px 30px rgba(0,0,0,.45)}
       .badge-ticket{position:relative;display:flex;gap:16px;align-items:stretch;margin-top:14px;padding:16px;border-radius:24px;color:#3a2400;background:linear-gradient(135deg,#ffe08a,#ffc93c 55%,#f5a623);box-shadow:0 16px 38px rgba(245,166,35,.28);overflow:hidden}
       .badge-ticket::before,.badge-ticket::after{content:"";position:absolute;left:118px;width:28px;height:28px;border-radius:50%;background:#14102e}
       .badge-ticket::before{top:-14px}.badge-ticket::after{bottom:-14px}
-      .badge-ticket__medallion{flex:none;width:132px;height:165px;object-fit:cover;border-radius:18px;box-shadow:0 12px 28px rgba(58,36,0,.4)}
+      .badge-ticket__medallion{flex:none;width:132px;height:165px;object-fit:contain;background:transparent;border-radius:18px;box-shadow:0 12px 28px rgba(58,36,0,.4)}
       .badge-ticket__medallion--empty{display:grid;place-items:center;font-size:3rem;background:rgba(58,36,0,.14);border:2px dashed rgba(58,36,0,.4);box-shadow:none}
       .badge-ticket__main{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
       .badge-ticket__label{margin:0;font-size:.8rem;font-weight:900;opacity:.75}
@@ -1414,7 +1452,7 @@
           if (index >= 0) {
             if (attempt.answers[index] === null) { showToast("اول یک گزینه را انتخاب کن 🧭"); return; }
             attempt.locked[index] = true;
-            if (examComplete(episode)) {
+            if (examFinalized(episode)) {
               attempt.completedAt = new Date().toISOString();
               attempt.score = examScore(episode);
               saveExamAttempt();
@@ -1434,7 +1472,7 @@
       if (bookFinish && state.book) {
         const episode = getEpisode(state.book.episodeId);
         if (!episode) return;
-        if (isExamEpisode(episode) && !examComplete(episode)) {
+        if (isExamEpisode(episode) && !examFinalized(episode)) {
           state.book.page = firstUnansweredPage(episode);
           saveBookPage(episode, state.book.page);
           updateBookView(episode);
@@ -1560,7 +1598,7 @@
       if (target.closest("[data-exit-app]")) {
         openConfirm({
           title: "خروج از برنامه",
-          text: "از ماجراجویی روبو خارج می‌شوی؟",
+          text: "از ماجراجویی‌های روبو خارج می‌شوی؟",
           confirmText: "خروج",
           onConfirm: () => {
             try {
