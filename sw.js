@@ -1,19 +1,19 @@
 /* ============================================================
-   ماجراجویی روبو — Service Worker
+   ماجراجویی‌های روبو — Service Worker
    پوستهٔ برنامه و محتوای خوانده‌شده را برای مطالعهٔ آفلاین نگه می‌دارد.
    ============================================================ */
 
-const SHELL_CACHE = "robo-shell-v39";
-const CONTENT_CACHE = "robo-content-v28";
+const SHELL_CACHE = "robo-shell-v40";
+const CONTENT_CACHE = "robo-content-v29";
 
 const SHELL = [
   "./",
   "./index.html",
-  "./assets/styles.css?v=11",
+  "./assets/styles.css?v=12",
   "./assets/theme-cinematic.css?v=1",
-  "./assets/app.js?v=38",
+  "./assets/app.js?v=39",
    "./assets/access.js?v=3",
-   "./assets/auth.js?v=2",
+   "./assets/auth.js?v=3",
   "./assets/fonts/Vazirmatn.woff2",
   "./assets/robo-main-banner.webp?v=3",
   "./assets/badges/badge-conqueror.webp",
@@ -26,7 +26,6 @@ const SHELL = [
   "./assets/icons/icon-192.png",
   "./assets/icons/icon-512.png",
   "./manifest.webmanifest",
-  "./data/episodes.json",
   "./data/episode-01.json",
    "./data/episode-02.json",
    "./data/episode-03.json",
@@ -90,7 +89,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   /* فایل‌های داده: اول شبکه (تازه)، بعد کش */
-  if (url.pathname.endsWith("/data/episodes.json") || /\/data\/episode-\d+\.json$/.test(url.pathname)) {
+  if (/\/data\/episode-\d+\.json$/.test(url.pathname)) {
     const fileName = url.pathname.split("/").pop();
     const cacheKey = "./data/" + fileName;
     event.respondWith(
