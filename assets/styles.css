@@ -2808,3 +2808,18 @@ button:disabled{opacity:.45}
 .path-badge p{margin:0;color:var(--muted,#c9c4e8);font-size:.84rem;line-height:1.9}
 .path-badge__bar{display:block;height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
 .path-badge__bar i{display:block;height:100%;background:linear-gradient(90deg,#2ee6a8,#ffc93c)}
+
+/* برنامه روزانه بدون تیک دستی (پله ۳) */
+.plan-today-title{margin:16px 0 8px;font-size:1.05rem}
+.plan-status{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:900;color:#171239;background:transparent;border:2px solid #27e0d0}
+.plan-task.is-done .plan-status{background:var(--gold,#ffd15c);border-color:var(--gold,#ffd15c)}
+.plan-task.is-optional{border-style:dashed;opacity:.92}
+.plan-pill{display:inline-block;padding:1px 10px;border-radius:999px;font-size:.74rem;font-weight:800;background:rgba(255,255,255,.1);color:var(--muted,#c9c4e8);vertical-align:middle}
+.plan-pill.is-done{background:rgba(46,230,168,.2);color:#2ee6a8}
+.plan-timer{display:grid;gap:4px;text-align:center;padding:14px;margin:12px 0;border-radius:18px;background:rgba(245,197,66,.1);border:1px solid rgba(245,197,66,.55);line-height:1.9}
+.plan-timer__clock{font-size:2rem;font-weight:900;letter-spacing:.06em;color:var(--gold,#ffd15c);font-variant-numeric:tabular-nums;direction:ltr}
+.plan-path{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;margin:12px 0;text-align:center}
+.plan-path-day{aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.05);border:1px solid rgba(39,224,208,.3);font-size:.78rem;font-weight:800;color:var(--muted,#c9c4e8)}
+.plan-path-day.is-done{background:rgba(39,224,208,.3);color:var(--text)}
+.plan-path-day.is-today{background:rgba(123,77,255,.5);border-color:var(--gold,#ffd15c);box-shadow:0 0 0 3px rgba(255,209,92,.18);color:var(--text)}
+@media(max-width:520px){.plan-path{grid-template-columns:repeat(5,1fr)}}

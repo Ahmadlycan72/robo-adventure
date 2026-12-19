@@ -6,9 +6,9 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.26.0";
+  const APP_VERSION = "1.27.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v42";
+  const CONTENT_CACHE = "robo-content-v43";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -346,6 +346,7 @@
       writeJSON(KEYS.completed, [...state.completed]);
     }
     if (!already) {
+      if (!state.reviewMode) recordPlanEpisode(episode);
       const next = getNextEpisode(episode);
       const timerStarted = startDailyTimer(episode, next);
       if (options.notify) {
@@ -1065,6 +1066,34 @@
     const plan = planState();
     const today = plan.days[todayKey()] || {};
     today.lab = true;
+    today.realLab = true;
+    today.labId = id;
+    today.labAt = Date.now();
+    plan.days[todayKey()] = today;
+    /* اگر آزمایشگاه در چرخه تایمر روزانه و بعد از نیمه‌شب تمام شود، همان
+       چرخه قسمت هم کامل می‌شود تا روز واقعی کاربر از دست نرود. */
+    const timer = activeDailyTimer();
+    if (timer) {
+      const cycleKey = dateKeyOf(timer.startedAt);
+      if (cycleKey !== todayKey()) {
+        const cycleDay = plan.days[cycleKey] || {};
+        cycleDay.lab = true;
+        cycleDay.realLab = true;
+        cycleDay.labId = id;
+        cycleDay.labAt = today.labAt;
+        plan.days[cycleKey] = cycleDay;
+      }
+    }
+    savePlan(plan);
+  }
+  function recordPlanEpisode(episode) {
+    if (!episode) return;
+    const plan = planState();
+    const today = plan.days[todayKey()] || {};
+    today.episode = true;
+    today.realEpisode = true;
+    today.episodeId = episode.id;
+    today.episodeAt = Date.now();
     plan.days[todayKey()] = today;
     savePlan(plan);
   }
@@ -1075,62 +1104,106 @@
     return plan;
   }
   function savePlan(plan) { writeJSON(KEYS.plan, plan); }
+  /* روز کامل تازه فقط با تمام‌کردن واقعی قسمت و آزمایشگاه ساخته می‌شود.
+     روز کامل قبلی (قسمت + آزمایشگاه + چالش در رکورد قدیمی) هم حفظ می‌شود
+     تا پیشرفت هیچ کاربری با این به‌روزرسانی از دست نرود. */
+  function planDayFull(day) {
+    return !!day && ((day.realEpisode && (day.realLab || day.lab)) || (day.episode && day.realLab) || (day.episode && day.lab && day.challenge));
+  }
+  function planCompletedDays(plan) {
+    return Object.values(plan.days || {}).filter(planDayFull).length;
+  }
   function planStreak(plan) {
     let streak = 0;
     for (let i = 0; i < 60; i++) {
       const day = plan.days[todayKey(-i)];
-      const full = day && day.episode && day.lab && day.challenge;
-      if (full) streak++;
+      if (planDayFull(day)) streak++;
       else if (i === 0) continue;
       else break;
     }
     return streak;
   }
+  function dateKeyOf(time) {
+    const date = new Date(time);
+    return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+  }
   function planHTML(episodes) {
     const doneCount = episodes.filter(episodeDone).length;
-    const dayNumber = Math.min(20, doneCount + 1);
     const next = episodes.find((episode) => !episodeDone(episode)) || null;
     const plan = planState();
     const today = plan.days[todayKey()] || {};
-    const labToday = !!today.lab || readJSON(KEYS.labDone, "") === todayKey();
+    const timer = state.reviewMode ? null : activeDailyTimer();
+    const timerDay = timer ? (plan.days[dateKeyOf(timer.startedAt)] || {}) : {};
+    const timerEpisode = timer ? getEpisode(timer.episodeId) : null;
+    const timerNext = timer ? getEpisode(timer.nextEpisodeId) : null;
+    /* انجام امروز فقط از رکورد واقعی می‌آید: رسیدن به صفحهٔ ۱۰ قسمت تازه
+       (یا تایمر فعال همان چرخه) و تمام‌کردن واقعی یک آزمایشگاه. تیک دستی
+       قبلی امروز هم برای حفظ پیشرفت کاربر شمرده می‌شود، ولی دیگر دکمه‌ای
+       برای تیک‌زدن وجود ندارد. */
+    const episodeToday = doneCount >= 20 || !!today.realEpisode || !!today.episode || !!timer;
+    const labToday = !!today.realLab || !!timerDay.realLab || !!today.lab || readJSON(KEYS.labDone, "") === todayKey();
+    const doneTasks = (episodeToday ? 1 : 0) + (labToday ? 1 : 0);
+    const minutes = (episodeToday ? 8 : 0) + (labToday ? 7 : 0);
+    const percent = Math.round((minutes / 15) * 100);
+    const completedDays = Math.min(20, planCompletedDays(plan));
+    const todayFull = doneTasks === 2;
+    const dayNumber = Math.min(20, Math.max(completedDays, Math.min(doneCount, 20)) + (todayFull ? 0 : 1));
+    const episodeTitle = timerEpisode
+      ? `قسمت ${toFa(timerEpisode.number)}: «${esc(timerEpisode.title)}»`
+      : next ? `قسمت ${toFa(next.number)}: «${esc(next.title)}»` : "مرور قسمت محبوبت";
+    const episodeSub = episodeToday
+      ? "قسمت تازه تا صفحهٔ ۱۰ تمام شد و خودش انجام‌شده شد."
+      : next && !isEpisodeUnlocked(next)
+        ? esc(lockedEpisodeMessage(next))
+        : "داستان امروز را بخوان و به صفحهٔ ۱۰ برس؛ همان لحظه خودش انجام‌شده می‌شود و تایمر ۲۴ ساعته قسمت بعدی شروع می‌شود.";
     const tasks = [
-      { id: "episode", minutes: 8, done: !!today.episode, title: next ? `قسمت ${toFa(next.number)}: «${esc(next.title)}»` : "مرور قسمت محبوبت", sub: next && !isEpisodeUnlocked(next) ? esc(lockedEpisodeMessage(next)) : "داستان امروز را بخوان و به صفحهٔ ۱۰ برس.", href: next && isEpisodeUnlocked(next) ? `#/episode/${next.id}` : "#/season/1" },
-      { id: "lab", minutes: 7, done: labToday, title: "یک آزمایشگاه روبو", sub: state.level === "2" ? "دو نتیجه را مقایسه کن و دلیل بهتر بودن یکی را بگو." : "یک آزمایشگاه کوتاه را تا آخر انجام بده." },
-      { id: "challenge", minutes: 5, done: !!today.challenge, title: "چالش کوتاه", sub: state.level === "2" ? "برای یک پروژهٔ کوچک، هدف و معیار موفقیت تعیین کن." : "چالش سطح خودت را روی کاغذ یا در ذهنت انجام بده." },
+      { id: "episode", minutes: 8, done: episodeToday, optional: false, title: episodeTitle, sub: episodeSub, href: !episodeToday && next && isEpisodeUnlocked(next) ? `#/episode/${next.id}` : "" },
+      { id: "lab", minutes: 7, done: labToday, optional: false, title: "یک آزمایشگاه روبو", sub: labToday ? "آزمایشگاه تا آخر انجام شد و خودش انجام‌شده شد." : state.level === "2" ? "دو نتیجه را مقایسه کن و دلیل بهتر بودن یکی را بگو؛ با تمام شدنش خودش انجام‌شده می‌شود." : "یک آزمایشگاه کوتاه را تا آخر انجام بده؛ با تمام شدنش خودش انجام‌شده می‌شود.", href: "" },
+      { id: "challenge", minutes: 0, done: false, optional: true, title: "چالش کوتاه قسمت", sub: "چالش روی کاغذ یا در ذهن انجام می‌شود و اپ نمی‌تواند راستش را ببیند؛ برای همین صادقانه امتیاز و تیک ندارد. انجامش برای یادگیری خودت است.", href: "" },
     ];
-    const minutes = tasks.reduce((sum, t) => sum + (t.done ? t.minutes : 0), 0);
-    const percent = Math.round((minutes / 20) * 100);
-    const week = Array.from({ length: 7 }, (_, i) => {
-      const n = Math.floor((dayNumber - 1) / 7) * 7 + i + 1;
-      const cls = n < dayNumber ? " is-done" : n === dayNumber ? " is-today" : "";
-      const mark = n < dayNumber ? "✓" : toFa(n);
-      return `<div class="plan-day${cls}"><b>${mark}</b><span>روز ${toFa(n)}</span></div>`;
-    }).join("");
     const taskHTML = tasks.map((t) => `
-      <div class="plan-task${t.done ? " is-done" : ""}">
-        <button type="button" class="plan-check" data-plan-task="${t.id}" aria-pressed="${t.done}" aria-label="${t.done ? "انجام‌شده" : "انجام‌نشده"}: ${esc(t.title)}">${t.done ? "✓" : ""}</button>
-        <span class="plan-task__body"><b>${t.title}</b><small>${t.sub} • ${toFa(t.minutes)} دقیقه</small></span>
+      <div class="plan-task${t.done ? " is-done" : ""}${t.optional ? " is-optional" : ""}">
+        <span class="plan-status" aria-hidden="true">${t.done ? "✓" : t.optional ? "★" : ""}</span>
+        <span class="plan-task__body"><b>${t.title}</b> <span class="plan-pill${t.done ? " is-done" : ""}">${t.optional ? "اختیاری، بدون امتیاز" : t.done ? "واقعاً تمام شد" : "انجام نشده"}</span><small>${t.sub}${t.minutes ? ` • ${toFa(t.minutes)} دقیقه` : ""}</small></span>
         ${t.href ? `<a class="btn btn--gold btn--sm" href="${t.href}">شروع</a>` : ""}
       </div>`).join("");
+    const path = Array.from({ length: 20 }, (_, i) => {
+      const n = i + 1;
+      const isDone = n <= completedDays;
+      const isToday = !isDone && n === dayNumber;
+      return `<div class="plan-path-day${isDone ? " is-done" : ""}${isToday ? " is-today" : ""}" aria-label="روز ${toFa(n)}${isDone ? " کامل" : isToday ? " امروز" : ""}">${isDone ? "✓" : toFa(n)}</div>`;
+    }).join("");
+    const remaining = timer ? Math.max(0, timer.unlockAt - Date.now()) : 0;
+    const timerHTML = timer && timerNext ? `
+          <div class="plan-timer" role="status">
+            <span>قسمت ${toFa(timerNext.number)} بعد از پایان تایمر روزانه باز می‌شود؛ تا باز شدنش:</span>
+            <strong class="plan-timer__clock" data-daily-countdown role="timer" aria-label="زمان باقی‌مانده تا قسمت بعدی">${formatCountdown(remaining)}</strong>
+            <span>بازخوانی قسمت‌های خوانده‌شده همیشه آزاد است و تایمر ندارد.</span>
+          </div>` : "";
     return `
         <section class="robo-card plan20" aria-label="برنامه روزانه ۲۰روزه روبو">
-          <figure class="robo-section-head"><img src="assets/sections/section-daily.webp" alt="روبو، سارا و کیان روبه دوربین در مسیر نورانی برنامه روزانه جزیره‌های شناور" width="1280" height="720" loading="lazy" decoding="async" /><figcaption>روبو هدف امروز را نشان می‌دهد؛ سارا چالش ساختن را انتخاب می‌کند؛ کیان سؤال دقیق روز را می‌پرسد.</figcaption></figure>
-          <h2 class="robo-card__title">📅 برنامه ۲۰روزه روبو <span class="robo-star" aria-hidden="true">★</span></h2>
-          <p class="robo-card__muted">روزی حدود ۲۰ دقیقه: یک قسمت، یک آزمایشگاه و یک چالش کوتاه. سطح را انتخاب کن تا برنامه با سن تو تنظیم شود.</p>
+          <figure class="robo-section-head"><img src="assets/sections/section-daily.webp" alt="روبو، سارا و کیان روبه دوربین در مسیر نورانی برنامه روزانه جزیره‌های شناور" width="1280" height="720" loading="lazy" decoding="async" /><figcaption>روبو هدف امروز را نشان می‌دهد؛ سارا آزمایشگاه را انتخاب می‌کند؛ کیان می‌پرسد: «واقعاً انجامش دادیم یا فقط تیک زدیم؟»</figcaption></figure>
+          <h2 class="robo-card__title">📅 برنامه روزانه روبو <span class="robo-star" aria-hidden="true">★</span></h2>
+          <p class="robo-card__muted">دیگر تیک دستی نیست. انجام هر روز فقط از کار واقعی می‌آید: تمام‌کردن قسمت تازه و تمام‌کردن یک آزمایشگاه. روزی حدود ۱۵ دقیقه.</p>
+          <h3 class="plan-today-title">امروز — روز ${toFa(dayNumber)} از ۲۰</h3>
           <div class="choice-row" role="group" aria-label="سطح برنامه">
             <button type="button" class="choice-btn${state.level === "1" ? " is-selected" : ""}" data-plan-level="1" aria-pressed="${state.level === "1"}">سطح ۱ (۱۰ تا ۱۲ سال)</button>
             <button type="button" class="choice-btn${state.level === "2" ? " is-selected" : ""}" data-plan-level="2" aria-pressed="${state.level === "2"}">سطح ۲ (۱۳ تا ۱۵ سال)</button>
           </div>
-          <div class="plan-week">${week}</div>
           <div class="plan-stats">
+            <div><b>${toFa(doneTasks)} از ۲</b><span>کار واقعی امروز</span></div>
+            <div><b>${toFa(minutes)} دقیقه</b><span>از هدف ۱۵ دقیقه</span></div>
             <div><b>${toFa(planStreak(plan))} روز</b><span>پشت سر هم</span></div>
-            <div><b>${toFa(minutes)} دقیقه</b><span>از هدف امروز</span></div>
-            <div><b>${toFa(dayNumber)} از ۲۰</b><span>روز برنامه</span></div>
           </div>
+          <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="15" aria-valuenow="${minutes}" aria-label="پیشرفت امروز"><i style="width:${percent}%"></i></div>
+          <p class="robo-card__muted">${doneTasks === 2 ? "هدف امروز با کار واقعی کامل شد؛ آفرین! ⭐" : doneTasks === 1 ? "یک کار واقعی انجام شد؛ یکی مانده است." : "هنوز کار واقعی امروز شروع نشده است."}</p>
           ${taskHTML}
-          <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="20" aria-valuenow="${minutes}" aria-label="پیشرفت امروز"><i style="width:${percent}%"></i></div>
-          <p class="robo-card__muted">${minutes >= 20 ? "هدف امروز کامل شد؛ آفرین! ⭐" : `${toFa(minutes)} از ۲۰ دقیقه امروز کامل شده است.`}</p>
-          <p class="robo-safety">👨‍👩‍👧 برای والدین: پیشرفت، زمان و نشان‌ها در بخش والدین دیده می‌شود؛ بدون چت و بدون تبلیغ.</p>
+          ${timerHTML}
+          <h3 class="plan-today-title">مسیر ۲۰ روزه</h3>
+          <p class="robo-card__muted">هر دایره یک روز است. روز فقط وقتی کامل می‌شود که قسمت و آزمایشگاه همان روز واقعاً تمام شده باشند.</p>
+          <div class="plan-path">${path}</div>
+          <p class="robo-card__muted">${toFa(completedDays)} روز کامل شده است؛ امروز روز ${toFa(dayNumber)} است.</p>
+          <p class="robo-safety">👨‍👩‍👧 برای والدین: پیشرفت از رکورد واقعی تمام‌کردن قسمت و آزمایشگاه ساخته می‌شود، نه از تیک‌زدن کودک. روزی یک قسمت تازه با تایمر ۲۴ ساعته باز می‌شود تا برای تمرین و فکر کردن فرصت باشد؛ بازخوانی آزاد است. چالش آفلاین چون در اپ قابل بررسی نیست، امتیاز ندارد تا پیشرفت صادقانه بماند.</p>
         </section>`;
   }
 
@@ -2236,17 +2309,6 @@
         renderRoute();
         return;
       }
-      const planTask = target.closest("[data-plan-task]");
-      if (planTask) {
-        const plan = planState();
-        const today = plan.days[todayKey()] || {};
-        const id = planTask.dataset.planTask;
-        today[id] = !today[id];
-        plan.days[todayKey()] = today;
-        savePlan(plan);
-        renderRoute();
-        return;
-      }
       const wsLabel = target.closest("[data-ws-label]");
       if (wsLabel) {
         ws.labels[Number(wsLabel.dataset.wsLabel)] = wsLabel.dataset.wsValue;
@@ -2567,6 +2629,7 @@
             writeJSON(KEYS.completed, []);
             writeJSON(KEYS.bookProgress, {});
             clearDailyTimer();
+            writeJSON(KEYS.plan, { days: {} });
             writeJSON(KEYS.pathBadges, []);
             renderRoute();
             showToast("پیشرفت مطالعه بازنشانی شد.");
