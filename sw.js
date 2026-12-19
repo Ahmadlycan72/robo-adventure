@@ -3,15 +3,15 @@
    پوستهٔ برنامه و محتوای خوانده‌شده را برای مطالعهٔ آفلاین نگه می‌دارد.
    ============================================================ */
 
-const SHELL_CACHE = "robo-shell-v48";
-const CONTENT_CACHE = "robo-content-v37";
+const SHELL_CACHE = "robo-shell-v49";
+const CONTENT_CACHE = "robo-content-v38";
 
 const SHELL = [
   "./",
   "./index.html",
-  "./assets/styles.css?v=18",
+  "./assets/styles.css?v=19",
   "./assets/theme-cinematic.css?v=1",
-  "./assets/app.js?v=47",
+  "./assets/app.js?v=48",
    "./assets/access.js?v=5",
    "./assets/auth.js?v=3",
   "./assets/fonts/Vazirmatn.woff2",
@@ -27,6 +27,19 @@ const SHELL = [
   "./assets/sections/section-labs.webp",
   "./assets/sections/section-workshop.webp",
   "./assets/sections/section-badges.webp",
+  "./assets/labs/nature1.webp",
+  "./assets/labs/nature2.webp",
+  "./assets/labs/nature3.webp",
+  "./assets/labs/nature4.webp",
+  "./assets/labs/tech1.webp",
+  "./assets/labs/tech2.webp",
+  "./assets/labs/tech3.webp",
+  "./assets/labs/tech4.webp",
+  "./assets/labs/poster.webp",
+  "./assets/labs/news.webp",
+  "./assets/labs/privacy.webp",
+  "./assets/labs/agent.webp",
+  "./assets/labs/test.webp",
   "./assets/icons/icon-192.png",
   "./assets/icons/icon-512.png",
   "./manifest.webmanifest",
