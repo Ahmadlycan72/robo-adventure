@@ -3,8 +3,8 @@
    پوستهٔ برنامه و محتوای خوانده‌شده را برای مطالعهٔ آفلاین نگه می‌دارد.
    ============================================================ */
 
-const SHELL_CACHE = "robo-shell-v50";
-const CONTENT_CACHE = "robo-content-v39";
+const SHELL_CACHE = "robo-shell-v51";
+const CONTENT_CACHE = "robo-content-v40";
 
 const SHELL = [
   "./",
@@ -40,6 +40,18 @@ const SHELL = [
   "./assets/labs/privacy.webp",
   "./assets/labs/agent.webp",
   "./assets/labs/test.webp",
+  "./assets/workshop/ws-nature1.webp",
+  "./assets/workshop/ws-nature2.webp",
+  "./assets/workshop/ws-nature3.webp",
+  "./assets/workshop/ws-nature4.webp",
+  "./assets/workshop/ws-tech1.webp",
+  "./assets/workshop/ws-tech2.webp",
+  "./assets/workshop/ws-tech3.webp",
+  "./assets/workshop/ws-tech4.webp",
+  "./assets/workshop/ws-test1.webp",
+  "./assets/workshop/ws-test2.webp",
+  "./assets/workshop/ws-test3.webp",
+  "./assets/workshop/ws-test4.webp",
   "./assets/icons/icon-192.png",
   "./assets/icons/icon-512.png",
   "./manifest.webmanifest",
