@@ -6,9 +6,9 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.14.0";
+  const APP_VERSION = "1.15.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v29";
+  const CONTENT_CACHE = "robo-content-v30";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -17,6 +17,8 @@
     bookCache: "robo:book-cache:",
     legacyBook: "robo:book-cache",
     bookProgress: "robo:book-progress",
+    completed: "robo:reached-last-page:v1",
+    review: "robo:review-mode",
     parent: "robo:parent-unlocked",
     examAttempt: "robo:season1-exam-attempt:v1",
     examBadge: "robo:season1-exam-badge:v1",
@@ -53,6 +55,8 @@
     series: {},
     episodes: [],
     read: new Set(safeArray(readJSON(KEYS.read, []))),
+    completed: new Set(safeArray(readJSON(KEYS.completed, []))),
+    reviewMode: detectReviewMode(),
     offline: new Set(safeArray(readJSON(KEYS.offline, []))),
     level: readJSON(KEYS.level, "1") === "2" ? "2" : "1",
     filter: "all",
@@ -194,6 +198,75 @@
     const map = getBookProgressMap();
     map[episode.id] = page;
     writeJSON(KEYS.bookProgress, map);
+  }
+
+  /* ---------- قانون پله‌پله: قسمت بعدی فقط با رسیدن به صفحهٔ آخر قسمت قبلی باز می‌شود ---------- */
+
+  /* حالت بررسی احمد: ?review=1 در آدرس (قبل از # یا بعد از مسیر) همهٔ قسمت‌ها را
+     فقط در همان نشست مرورگر باز می‌کند؛ هیچ نشانهٔ عمومی ندارد. ?review=0 آن را می‌بندد. */
+  function detectReviewMode() {
+    try {
+      const sources = [window.location.search || "", window.location.hash || ""];
+      for (const source of sources) {
+        const match = source.match(/[?&]review=(0|1)(?:&|$)/);
+        if (match) {
+          if (match[1] === "1") sessionSet(KEYS.review, "1");
+          else sessionRemove(KEYS.review);
+          return match[1] === "1";
+        }
+      }
+    } catch (error) {
+      /* نادیده بگیر */
+    }
+    return sessionGet(KEYS.review) === "1";
+  }
+
+  function episodeNumber(episode) {
+    const number = Number(episode && episode.number);
+    if (Number.isFinite(number) && number >= 1) return Math.floor(number);
+    const digits = String((episode && episode.id) || "").replace(/[^0-9]/g, "");
+    return digits ? parseInt(digits, 10) : 0;
+  }
+
+  /* رسیدن به صفحهٔ آخر در کلید جدا و ماندگار ثبت می‌شود؛ چون «خوانده‌شده» فقط
+     بعد از دکمهٔ پایان ثبت می‌شد و bookProgress با برگشت/شروع دوباره کم می‌شود.
+     برای کاربرهای قبلی، خوانده‌شدن یا ماندن روی صفحهٔ آخر هم رسیدن حساب می‌شود. */
+  function hasReachedLastPage(episode) {
+    if (!episode) return false;
+    if (state.completed.has(episode.id) || state.read.has(episode.id)) return true;
+    const total = Array.isArray(episode.pages) && episode.pages.length ? episode.pages.length : 10;
+    const saved = Number(getBookProgressMap()[episode.id]);
+    return Number.isFinite(saved) && saved >= total;
+  }
+
+  function markReachedLastPage(episode, options = {}) {
+    if (!episode) return false;
+    const already = state.completed.has(episode.id) || state.read.has(episode.id);
+    if (!state.completed.has(episode.id)) {
+      state.completed.add(episode.id);
+      writeJSON(KEYS.completed, [...state.completed]);
+    }
+    if (!already && options.notify) {
+      const next = getNextEpisode(episode);
+      if (next) showToast(`آفرین! قسمت ${toFa(next.number)} باز شد 🔓`);
+    }
+    return !already;
+  }
+
+  function isEpisodeUnlocked(episode) {
+    if (!episode) return false;
+    if (state.reviewMode) return true;
+    const number = episodeNumber(episode);
+    if (number <= 1) return true;
+    const prev = getPrevEpisode(episode) || getEpisode("ep" + String(number - 1).padStart(2, "0"));
+    if (prev) return hasReachedLastPage(prev);
+    const prevId = "ep" + String(number - 1).padStart(2, "0");
+    return state.completed.has(prevId) || state.read.has(prevId);
+  }
+
+  function lockedEpisodeMessage(episode) {
+    const number = episodeNumber(episode);
+    return `اول قسمت ${toFa(Math.max(1, number - 1))} را تا صفحهٔ آخر بخوان تا قسمت ${toFa(number)} باز شود 🔒`;
   }
 
   /* ---------- آزمون پایانی فصل اول و نشان جزیره‌ای ---------- */
@@ -583,7 +656,13 @@
     } else if (route.indexOf("episode/") === 0) {
       const rawId = decodeURIComponent(route.slice("episode/".length));
       const episode = getEpisode(rawId);
-      if (episode) {
+      if (episode && !isEpisodeUnlocked(episode)) {
+        state.book = null;
+        history.replaceState(null, "", "#/season/1");
+        view.innerHTML = renderEpisodes();
+        nav = "episodes";
+        showToast(lockedEpisodeMessage(episode));
+      } else if (episode) {
         if (location.hash !== "#/episode/" + episode.id) {
           history.replaceState(null, "", "#/episode/" + episode.id);
         }
@@ -599,6 +678,7 @@
             saveExamAttempt();
             recordBestBadge(episode, state.exam.score);
           }
+          if (startPage >= episode.pages.length) markReachedLastPage(episode);
           state.book = { episodeId: episode.id, page: startPage, finished: false };
           view.innerHTML = renderBookEpisode(episode);
         } else {
@@ -742,7 +822,23 @@
 
   function epCardHTML(episode) {
     const isRead = state.read.has(episode.id);
+    const locked = !isEpisodeUnlocked(episode);
     const cover = episodeImages(episode)[0] || "";
+    if (locked) {
+      return `
+      <div class="ep-card ep-card--locked" aria-label="قسمت ${toFa(episode.number)} قفل است؛ ${esc(lockedEpisodeMessage(episode))}">
+        <span class="ep-card__cover">
+          ${cover ? `<img class="ep-card__img" src="${esc(cover)}" alt="" loading="lazy" decoding="async" />` : ""}
+          <span class="ep-card__num">قسمت ${toFa(episode.number)}</span>
+          <span class="ep-card__lock" aria-hidden="true">${ICONS.lock}</span>
+        </span>
+        <span class="ep-card__body">
+          <strong class="ep-card__title">${esc(episode.title)}</strong>
+          <span class="ep-card__summary">اول قسمت قبلی را تمام کن</span>
+          <span class="ep-card__meta"><span>${ICONS.lock} قفل است</span></span>
+        </span>
+      </div>`;
+    }
     return `
       <a class="ep-card" href="#/episode/${episode.id}">
         <span class="ep-card__cover">
@@ -805,7 +901,7 @@
           <div>
             <p class="eyebrow">${ICONS.book} فصل ۱ از ماجراجویی‌های روبو</p>
             <h1>فصل اول: جزیره‌های شناور</h1>
-            <p>هر ۲۰ قسمت فصل اول منتشر شده و اینجاست؛ از قسمت اول شروع کن و تا جشن جزیره‌های روشن و آزمون پایانی پیش برو.</p>
+            <p>هر ۲۰ قسمت فصل اول منتشر شده و اینجاست؛ پله‌پله پیش برو: با رسیدن به صفحهٔ آخر هر قسمت، قسمت بعدی باز می‌شود.</p>
           </div>
           <div class="mini-progress" aria-label="پیشرفت مطالعه">
             <div class="mini-progress__row"><span>${toFa(readCount)} از ${toFa(total)} قسمت</span><span>${toFa(percent)}٪</span></div>
@@ -835,6 +931,25 @@
     const isRead = state.read.has(episode.id);
     const isOffline = state.offline.has(episode.id);
     const cover = episodeImages(episode)[0] || "";
+    if (!isEpisodeUnlocked(episode)) {
+      return `
+      <div class="ep-row ep-row--locked" aria-label="قسمت ${toFa(episode.number)} قفل است؛ ${esc(lockedEpisodeMessage(episode))}">
+        <span class="ep-row__thumb">
+          ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" decoding="async" />` : ""}
+          <span class="ep-row__num">${toFa(episode.number)}</span>
+          <span class="ep-row__lock" aria-hidden="true">${ICONS.lock}</span>
+        </span>
+        <span class="ep-row__body">
+          <strong class="ep-row__title">${esc(episode.title)}</strong>
+          <span class="ep-row__summary">اول قسمت قبلی را تمام کن</span>
+          <span class="ep-row__meta">
+            <span class="status-pill status-pill--locked">${ICONS.lock} قفل است</span>
+            <span class="status-pill">${ICONS.clock} ${toFa(episode.minutes || 4)} دقیقه</span>
+          </span>
+        </span>
+        <span class="ep-row__arrow ep-row__arrow--locked" aria-hidden="true">${ICONS.lock}</span>
+      </div>`;
+    }
     return `
       <a class="ep-row ${isRead ? "is-read" : ""}" href="#/episode/${episode.id}">
         <span class="ep-row__thumb">
@@ -1050,6 +1165,7 @@
   }
 
   function markBookRead(episode) {
+    markReachedLastPage(episode);
     if (!state.read.has(episode.id)) {
       state.read.add(episode.id);
       writeJSON(KEYS.read, [...state.read]);
@@ -1134,6 +1250,7 @@
   }
 
   function markEpisodeRead(episode) {
+    markReachedLastPage(episode);
     if (!state.read.has(episode.id)) {
       state.read.add(episode.id);
       writeJSON(KEYS.read, [...state.read]);
@@ -1464,6 +1581,9 @@
         }
         state.book.page = Math.min((episode.pages || []).length, state.book.page + 1);
         saveBookPage(episode, state.book.page);
+        if (state.book.page >= (episode.pages || []).length) {
+          markReachedLastPage(episode, { notify: true });
+        }
         updateBookView(episode);
         return;
       }
@@ -1559,6 +1679,9 @@
           onConfirm: () => {
             state.read.clear();
             writeJSON(KEYS.read, []);
+            state.completed.clear();
+            writeJSON(KEYS.completed, []);
+            writeJSON(KEYS.bookProgress, {});
             renderRoute();
             showToast("پیشرفت مطالعه بازنشانی شد.");
           },

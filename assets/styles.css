@@ -2605,3 +2605,28 @@ a.is-locked {
   .season-card__title { font-size: 1.3rem; }
   .season-card__open { margin-inline-start: 0; }
 }
+
+/* ---------- قانون پله‌پله: قسمت قفل ---------- */
+.ep-row--locked, .ep-card--locked { cursor: default; }
+.ep-row--locked:hover, .ep-card--locked:hover {
+  transform: none;
+  border-color: var(--line);
+  box-shadow: var(--shadow-soft);
+}
+.ep-row--locked .ep-row__thumb img,
+.ep-card--locked .ep-card__img { filter: grayscale(0.75) brightness(0.55); }
+.ep-row--locked .ep-row__title,
+.ep-card--locked .ep-card__title { color: var(--muted); }
+.ep-row__lock, .ep-card__lock {
+  position: absolute; inset: 0; z-index: 2;
+  display: grid; place-items: center; color: #ffe6a6;
+  background: rgba(13, 11, 36, 0.28);
+}
+.ep-row__lock svg { width: 30px; height: 30px; }
+.ep-card__lock svg { width: 38px; height: 38px; }
+.ep-row__arrow--locked { color: #ffe6a6; background: rgba(255, 209, 92, 0.12); }
+.status-pill--locked {
+  color: #ffe6a6;
+  background: rgba(255, 209, 92, 0.12);
+  border-color: rgba(255, 209, 92, 0.38);
+}
