@@ -6,9 +6,9 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.20.0";
+  const APP_VERSION = "1.21.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v35";
+  const CONTENT_CACHE = "robo-content-v36";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -24,6 +24,9 @@
     examBadge: "robo:season1-exam-badge:v1",
     dailyGoal: "robo:daily-goal:v1",
     labDone: "robo:lab-cat-dog-done:v1",
+    labsDone: "robo:labs-done:v1",
+    plan: "robo:plan20:v1",
+    builder: "robo:builder:v1",
   };
 
   const view = document.getElementById("view");
@@ -861,93 +864,195 @@
   }
 
 
-  /* ---------- ایده‌های تازه: هدف روزانه، آزمایشگاه، نشان‌های میانی و مسیر ---------- */
+  /* ---------- چهار مزیت روبو: آزمایشگاه‌ها، برنامه ۲۰روزه، کارگاه سازنده و ۱۲ نشان ---------- */
   const labPicks = new Set();
+  const promptPicks = new Set();
+  const privacyPicks = new Set();
+  const featurePicks = new Set();
+  const agentPicks = new Set(["goal", "tool", "rule"]);
+  let activeLab = "data";
   const LAB_CARDS = [
-    { kind: "گربه", icon: "🐱", label: "مثال گربه" },
-    { kind: "سگ", icon: "🐶", label: "مثال سگ" },
-    { kind: "گربه", icon: "🐱", label: "مثال گربه" },
-    { kind: "سگ", icon: "🐶", label: "مثال سگ" },
-    { kind: "گربه", icon: "🐱", label: "مثال گربه" },
-    { kind: "سگ", icon: "🐶", label: "مثال سگ" },
+    { kind: "گربه", icon: "🐱", label: "مثال گربه" }, { kind: "سگ", icon: "🐶", label: "مثال سگ" },
+    { kind: "گربه", icon: "🐱", label: "مثال گربه" }, { kind: "سگ", icon: "🐶", label: "مثال سگ" },
+    { kind: "گربه", icon: "🐱", label: "مثال گربه" }, { kind: "سگ", icon: "🐶", label: "مثال سگ" },
   ];
-  const MID_BADGES = [
-    { at: 1, icon: "🌱", name: "شروع سفر" },
-    { at: 5, icon: "🔎", name: "کارآگاه داده" },
-    { at: 10, icon: "🛡️", name: "نگهبان حریم" },
-    { at: 20, icon: "🏝️", name: "فاتح جزیره‌ها" },
+  const LAB_TABS = [
+    { id: "data", label: "🐱 داده" }, { id: "prompt", label: "✍️ دستور" },
+    { id: "news", label: "📰 خبر" }, { id: "privacy", label: "🛡️ حریم" },
+  ];
+  const PROMPT_PARTS = ["موضوع: جزیره شناور", "سبک: کتاب مصور", "رنگ: فیروزه‌ای و طلایی", "بدون نوشته"];
+  const FEATURES = ["رنگ پوست", "لکه و خرابی", "اندازه", "نام صاحب باغ"];
+  const AGENT_PARTS = [
+    { id: "goal", label: "🎯 هدف: کتاب مناسب سن" },
+    { id: "tool", label: "🧰 ابزار: فهرست کتاب‌های داخل اپ" },
+    { id: "rule", label: "🛡️ قانون: اطلاعات شخصی نگیرد" },
   ];
 
-  function todayKey() {
+  function todayKey(offsetDays) {
     const now = new Date();
+    if (offsetDays) now.setDate(now.getDate() + offsetDays);
     return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
   }
-
   function episodeDone(episode) {
     return !!episode && (state.completed.has(episode.id) || state.read.has(episode.id));
   }
-
-  function dailyGoalHTML(episodes) {
-    const next = episodes.find((episode) => !episodeDone(episode)) || null;
-    const labDone = readJSON(KEYS.labDone, "") === todayKey();
-    let goalText;
-    let goalDone = false;
-    let action = "";
-    if (!next) {
-      goalText = "همهٔ ۲۰ قسمت را تمام کرده‌ای؛ امروز آزمایشگاه روبو را انجام بده یا قسمت محبوبت را مرور کن.";
-      goalDone = labDone;
-      action = `<a class="btn btn--gold btn--sm" href="#/season/1">مرور فصل اول ${ICONS.arrow}</a>`;
-    } else if (isEpisodeUnlocked(next)) {
-      goalText = `امروز قسمت ${toFa(next.number)} «${esc(next.title)}» را تمام کن و آزمایشگاه روبو را انجام بده؛ حدود ۲۰ دقیقه.`;
-      goalDone = labDone;
-      action = `<a class="btn btn--gold btn--sm" href="#/episode/${next.id}">شروع قسمت ${toFa(next.number)} ${ICONS.arrow}</a>`;
-    } else {
-      goalText = `قسمت بعدی «${esc(next.title)}» است؛ ${esc(lockedEpisodeMessage(next))} امروز آزمایشگاه روبو را انجام بده.`;
-      goalDone = labDone;
-      action = `<a class="btn btn--gold btn--sm" href="#/season/1">دیدن مسیر فصل ${ICONS.arrow}</a>`;
+  function labsDoneSet() {
+    const saved = safeArray(readJSON(KEYS.labsDone, []));
+    const set = new Set(saved.filter((x) => typeof x === "string"));
+    if (readJSON(KEYS.labDone, "")) set.add("data");
+    return set;
+  }
+  function markLabDone(id) {
+    const set = labsDoneSet();
+    set.add(id);
+    writeJSON(KEYS.labsDone, Array.from(set));
+    if (id === "data") markLabDone("data");
+    const plan = planState();
+    const today = plan.days[todayKey()] || {};
+    today.lab = true;
+    plan.days[todayKey()] = today;
+    savePlan(plan);
+  }
+  function planState() {
+    const saved = readJSON(KEYS.plan, {});
+    const plan = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+    if (!plan.days || typeof plan.days !== "object" || Array.isArray(plan.days)) plan.days = {};
+    return plan;
+  }
+  function savePlan(plan) { writeJSON(KEYS.plan, plan); }
+  function planStreak(plan) {
+    let streak = 0;
+    for (let i = 0; i < 60; i++) {
+      const day = plan.days[todayKey(-i)];
+      const full = day && day.episode && day.lab && day.challenge;
+      if (full) streak++;
+      else if (i === 0) continue;
+      else break;
     }
-    const percent = goalDone ? 100 : labDone ? 50 : 0;
-    const minutes = Math.round((percent / 100) * 20);
-    return `
-        <section class="robo-card daily-goal" aria-label="هدف امروز">
-          <h2 class="robo-card__title">هدف امروز <span class="robo-star" aria-hidden="true">★</span></h2>
-          <div class="daily-goal__row">
-            <div class="daily-goal__ring" style="--goal:${percent}%" role="img" aria-label="${toFa(minutes)} از ۲۰ دقیقه هدف امروز"><b>${toFa(minutes)} دقیقه</b></div>
-            <div class="daily-goal__body">
-              <p>${goalText}</p>
-              <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="20" aria-valuenow="${minutes}" aria-label="پیشرفت هدف امروز"><i style="width:${percent}%"></i></div>
-              <p class="robo-card__muted">${toFa(minutes)} از ۲۰ دقیقه${labDone ? " • آزمایشگاه امروز انجام شد ✓" : ""}</p>
-              ${action}
-            </div>
-          </div>
-        </section>`;
+    return streak;
   }
-
-  function labHTML() {
-    const cards = LAB_CARDS.map((card, index) => `
-            <button type="button" class="lab-card${labPicks.has(index) ? " is-selected" : ""}" data-lab-pick="${index}" aria-pressed="${labPicks.has(index) ? "true" : "false"}">${card.icon} ${card.label}</button>`).join("");
-    return `
-        <section class="robo-card robo-lab" aria-label="آزمایشگاه روبو">
-          <h2 class="robo-card__title">🧪 آزمایشگاه روبو: گربه یا سگ؟</h2>
-          <p class="robo-card__muted">سارا و کیان چند مثال به روبو نشان داده‌اند. مثال‌های تازه را انتخاب کن، بعد از روبو بپرس حدسش چیست.</p>
-          <div class="lab-grid">${cards}
-          </div>
-          <button type="button" class="btn btn--gold lab-guess" data-lab-guess>⭐ روبو، حدس بزن!</button>
-          <p class="lab-result" id="lab-result" role="status">هنوز مثالی انتخاب نکرده‌ای. روی کارت‌ها بزن.</p>
-        </section>`;
-  }
-
-  function midBadgesHTML(episodes) {
-    const badges = MID_BADGES.map((badge) => {
-      const episode = episodes.find((item) => Number(item.number) === badge.at);
-      const earned = episodeDone(episode);
-      return `<div class="mid-badge${earned ? " is-earned" : " is-locked"}"><span class="mid-badge__icon" aria-hidden="true">${badge.icon}</span><strong>${badge.name}</strong><span>قسمت ${toFa(badge.at)}${earned ? " ✓" : ""}</span></div>`;
+  function planHTML(episodes) {
+    const doneCount = episodes.filter(episodeDone).length;
+    const dayNumber = Math.min(20, doneCount + 1);
+    const next = episodes.find((episode) => !episodeDone(episode)) || null;
+    const plan = planState();
+    const today = plan.days[todayKey()] || {};
+    const labToday = !!today.lab || readJSON(KEYS.labDone, "") === todayKey();
+    const tasks = [
+      { id: "episode", minutes: 8, done: !!today.episode, title: next ? `قسمت ${toFa(next.number)}: «${esc(next.title)}»` : "مرور قسمت محبوبت", sub: next && !isEpisodeUnlocked(next) ? esc(lockedEpisodeMessage(next)) : "داستان امروز را بخوان و به صفحهٔ ۱۰ برس.", href: next && isEpisodeUnlocked(next) ? `#/episode/${next.id}` : "#/season/1" },
+      { id: "lab", minutes: 7, done: labToday, title: "یک آزمایشگاه روبو", sub: state.level === "2" ? "دو نتیجه را مقایسه کن و دلیل بهتر بودن یکی را بگو." : "یک آزمایشگاه کوتاه را تا آخر انجام بده." },
+      { id: "challenge", minutes: 5, done: !!today.challenge, title: "چالش کوتاه", sub: state.level === "2" ? "برای یک پروژهٔ کوچک، هدف و معیار موفقیت تعیین کن." : "چالش سطح خودت را روی کاغذ یا در ذهنت انجام بده." },
+    ];
+    const minutes = tasks.reduce((sum, t) => sum + (t.done ? t.minutes : 0), 0);
+    const percent = Math.round((minutes / 20) * 100);
+    const week = Array.from({ length: 7 }, (_, i) => {
+      const n = Math.floor((dayNumber - 1) / 7) * 7 + i + 1;
+      const cls = n < dayNumber ? " is-done" : n === dayNumber ? " is-today" : "";
+      const mark = n < dayNumber ? "✓" : toFa(n);
+      return `<div class="plan-day${cls}"><b>${mark}</b><span>روز ${toFa(n)}</span></div>`;
     }).join("");
+    const taskHTML = tasks.map((t) => `
+      <div class="plan-task${t.done ? " is-done" : ""}">
+        <button type="button" class="plan-check" data-plan-task="${t.id}" aria-pressed="${t.done}" aria-label="${t.done ? "انجام‌شده" : "انجام‌نشده"}: ${esc(t.title)}">${t.done ? "✓" : ""}</button>
+        <span class="plan-task__body"><b>${t.title}</b><small>${t.sub} • ${toFa(t.minutes)} دقیقه</small></span>
+        ${t.href ? `<a class="btn btn--gold btn--sm" href="${t.href}">شروع</a>` : ""}
+      </div>`).join("");
     return `
-        <section class="robo-card" aria-label="نشان‌های مسیر فصل">
-          <h2 class="robo-card__title">🏅 نشان‌های مسیر فصل</h2>
-          <div class="mid-badges">${badges}</div>
-          <p class="robo-card__muted">نشان پایانی فصل با آزمون قسمت ۲۰ داده می‌شود.</p>
+        <section class="robo-card plan20" aria-label="برنامه روزانه ۲۰روزه روبو">
+          <h2 class="robo-card__title">📅 برنامه ۲۰روزه روبو <span class="robo-star" aria-hidden="true">★</span></h2>
+          <p class="robo-card__muted">روزی حدود ۲۰ دقیقه: یک قسمت، یک آزمایشگاه و یک چالش کوتاه. سطح را انتخاب کن تا برنامه با سن تو تنظیم شود.</p>
+          <div class="choice-row" role="group" aria-label="سطح برنامه">
+            <button type="button" class="choice-btn${state.level === "1" ? " is-selected" : ""}" data-plan-level="1" aria-pressed="${state.level === "1"}">سطح ۱ (۱۰ تا ۱۲ سال)</button>
+            <button type="button" class="choice-btn${state.level === "2" ? " is-selected" : ""}" data-plan-level="2" aria-pressed="${state.level === "2"}">سطح ۲ (۱۳ تا ۱۵ سال)</button>
+          </div>
+          <div class="plan-week">${week}</div>
+          <div class="plan-stats">
+            <div><b>${toFa(planStreak(plan))} روز</b><span>پشت سر هم</span></div>
+            <div><b>${toFa(minutes)} دقیقه</b><span>از هدف امروز</span></div>
+            <div><b>${toFa(dayNumber)} از ۲۰</b><span>روز برنامه</span></div>
+          </div>
+          ${taskHTML}
+          <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="20" aria-valuenow="${minutes}" aria-label="پیشرفت امروز"><i style="width:${percent}%"></i></div>
+          <p class="robo-card__muted">${minutes >= 20 ? "هدف امروز کامل شد؛ آفرین! ⭐" : `${toFa(minutes)} از ۲۰ دقیقه امروز کامل شده است.`}</p>
+          <p class="robo-safety">👨‍👩‍👧 برای والدین: پیشرفت، زمان و نشان‌ها در بخش والدین دیده می‌شود؛ بدون چت و بدون تبلیغ.</p>
+        </section>`;
+  }
+
+  function labsHTML() {
+    const done = labsDoneSet();
+    const tabs = LAB_TABS.map((tab) => `<button type="button" class="choice-btn${activeLab === tab.id ? " is-selected" : ""}" data-lab-tab="${tab.id}" aria-pressed="${activeLab === tab.id}">${tab.label}${done.has(tab.id) ? " ✓" : ""}</button>`).join("");
+    const cards = LAB_CARDS.map((card, index) => `<button type="button" class="lab-card${labPicks.has(index) ? " is-selected" : ""}" data-lab-pick="${index}" aria-pressed="${labPicks.has(index)}">${card.icon} ${card.label}</button>`).join("");
+    const promptChips = PROMPT_PARTS.map((part, i) => `<button type="button" class="chip-btn${promptPicks.has(i) ? " is-selected" : ""}" data-prompt-part="${i}" aria-pressed="${promptPicks.has(i)}">${esc(part.split(":")[0])}</button>`).join("");
+    const panels = {
+      data: `<h3>گربه یا سگ؟</h3><p class="robo-card__muted">سارا چند مثال به روبو نشان داده. مثال‌های تازه را انتخاب کن.</p><div class="lab-grid">${cards}</div><button type="button" class="btn btn--gold lab-guess" data-lab-guess>⭐ روبو، حدس بزن!</button><p class="lab-result" id="lab-result" role="status">هنوز مثالی انتخاب نکرده‌ای. روی کارت‌ها بزن.</p>`,
+      prompt: `<h3>دستور روشن بساز</h3><p class="robo-card__muted">کیان می‌خواهد روبو یک پوستر بسازد. تکه‌های دستور خوب را انتخاب کن.</p><div class="chip-row">${promptChips}</div><button type="button" class="btn btn--gold lab-guess" data-prompt-build>دستور را کامل کن</button><p class="lab-result" id="prompt-result" role="status">هرچه دستور روشن‌تر باشد، نتیجه به خواسته‌ات نزدیک‌تر می‌شود.</p>`,
+      news: `<h3>کارآگاه خبر روبو</h3><p class="robo-card__muted">پیام رسیده: «جشن جزیره‌ها لغو شد!» قبل از فرستادن چه می‌کنی؟</p><div class="lab-grid"><button type="button" class="lab-card" data-news-choice="wrong">سریع برای همه می‌فرستم</button><button type="button" class="lab-card" data-news-choice="right">منبع و تاریخ را بررسی می‌کنم</button></div><p class="lab-result" id="news-result" role="status">روبو منتظر انتخاب توست.</p>`,
+      privacy: `<h3>سپر حریم خصوصی</h3><p class="robo-card__muted">کدام اطلاعات را نباید به یک برنامهٔ ناشناس بدهیم؟ دو گزینهٔ خطرناک را پیدا کن.</p><div class="lab-grid"><button type="button" class="lab-card${privacyPicks.has("password") ? " is-selected" : ""}" data-privacy-choice="password">رمز و کد تأیید</button><button type="button" class="lab-card" data-privacy-choice="color">رنگ مورد علاقه</button><button type="button" class="lab-card${privacyPicks.has("location") ? " is-selected" : ""}" data-privacy-choice="location">موقعیت زندهٔ خانه</button><button type="button" class="lab-card" data-privacy-choice="story">نام یک داستان</button></div><p class="lab-result" id="privacy-result" role="status">دو گزینهٔ خطرناک را پیدا کن.</p>`,
+    };
+    return `
+        <section class="robo-card robo-labs" aria-label="آزمایشگاه‌های تعاملی روبو">
+          <h2 class="robo-card__title">🧪 آزمایشگاه‌های روبو</h2>
+          <p class="robo-card__muted">چهار مأموریت کوتاه کنار قسمت‌ها؛ روی هر آزمایشگاه بزن و همان‌جا امتحانش کن. انجام‌شده‌ها با ✓ مشخص‌اند.</p>
+          <div class="lab-tabs">${tabs}</div>
+          <div class="lab-panel">${panels[activeLab] || panels.data}</div>
+        </section>`;
+  }
+
+  function builderState() {
+    const saved = readJSON(KEYS.builder, {});
+    return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  }
+  function builderHTML() {
+    const saved = builderState();
+    const features = FEATURES.map((f, i) => `<button type="button" class="chip-btn${featurePicks.has(i) ? " is-selected" : ""}" data-feature-pick="${i}" aria-pressed="${featurePicks.has(i)}">${esc(f)}</button>`).join("");
+    const agent = AGENT_PARTS.map((p) => `<button type="button" class="chip-btn${agentPicks.has(p.id) ? " is-selected" : ""}" data-agent-part="${p.id}" aria-pressed="${agentPicks.has(p.id)}">${esc(p.label)}</button>`).join("");
+    return `
+        <section class="robo-card robo-builder" aria-label="کارگاه سازنده روبو">
+          <h2 class="robo-card__title">🛠️ کارگاه سازنده روبو</h2>
+          <p class="robo-card__muted">فقط مصرف‌کننده نیستی؛ مدل سادهٔ خودت را آموزش بده و برای روبو یک ایجنت امن طراحی کن.</p>
+          <div class="builder-steps"><div><b>۱</b><span>داده انتخاب کن</span></div><div><b>۲</b><span>مدل را آموزش بده</span></div><div><b>۳</b><span>آزمایش کن</span></div></div>
+          <h3>مدل «میوه سالم» سارا</h3>
+          <p class="robo-card__muted">ویژگی‌هایی را انتخاب کن که مدل برای تشخیص میوهٔ سالم ببیند.</p>
+          <div class="chip-row">${features}</div>
+          <button type="button" class="btn btn--gold lab-guess" data-train-model>مدل من را آموزش بده</button>
+          <p class="lab-result" id="model-result" role="status">${saved.modelDone ? "مدل تو قبلاً ساخته شده است ⭐ می‌توانی دوباره آموزشش بدهی." : "هنوز مدلی ساخته نشده است."}</p>
+          <h3>ایجنت «دستیار کتابخانه» کیان</h3>
+          <p class="robo-card__muted">هدف، ابزار و قانون ایجنت را انتخاب کن؛ بعد اجرایش را ببین.</p>
+          <div class="chip-row">${agent}</div>
+          <div class="agent-card" id="agent-card">ایجنت روبو آماده است: کتاب مناسب سن را از فهرست داخل اپ پیدا می‌کند و اطلاعات شخصی نمی‌گیرد.</div>
+          <button type="button" class="btn btn--gold lab-guess" data-run-agent>▶️ ایجنت را اجرا کن</button>
+          <p class="lab-result" id="agent-result" role="status">${saved.agentDone ? "ایجنت تو قبلاً اجرا شده است 🤖" : "هنوز اجرا نشده است."}</p>
+          <p class="robo-safety">🔒 همه‌چیز داخل اپ و آفلاین است؛ چت آزاد با غریبه و ارسال اطلاعات شخصی وجود ندارد.</p>
+        </section>`;
+  }
+
+  function badges12HTML(episodes) {
+    const done = labsDoneSet();
+    const builder = builderState();
+    const plan = planState();
+    const best = loadBestBadge();
+    const ep = (n) => episodeDone(episodes.find((item) => Number(item.number) === n));
+    const badges = [
+      { icon: "🌱", name: "شروع سفر", hint: "قسمت ۱", earned: ep(1) },
+      { icon: "🧪", name: "آزمایشگر داده", hint: "۳ آزمایشگاه", earned: done.size >= 3 },
+      { icon: "✍️", name: "دستورنویس روشن", hint: "آزمایشگاه دستور", earned: done.has("prompt") },
+      { icon: "🔎", name: "کارآگاه خبر", hint: "قسمت ۱۴", earned: ep(14) },
+      { icon: "🛡️", name: "نگهبان حریم", hint: "قسمت ۱۵", earned: ep(15) },
+      { icon: "🎭", name: "شکارچی جعل", hint: "قسمت ۱۶", earned: ep(16) },
+      { icon: "🏫", name: "یادگیرنده هوشمند", hint: "قسمت ۱۷", earned: ep(17) },
+      { icon: "🎮", name: "بازی‌ساز منصف", hint: "قسمت ۱۸", earned: ep(18) },
+      { icon: "💡", name: "سازنده جوان", hint: "قسمت ۱۹ و مدل", earned: ep(19) && !!builder.modelDone },
+      { icon: "🤖", name: "طراح ایجنت", hint: "کارگاه روبو", earned: !!builder.agentDone },
+      { icon: "🔥", name: "مسیر پیوسته", hint: "۷ روز برنامه", earned: planStreak(plan) >= 7 },
+      { icon: "🏝️", name: "فاتح جزیره‌ها", hint: "آزمون قسمت ۲۰", earned: !!best },
+    ];
+    const firstLocked = badges.findIndex((b) => !b.earned);
+    const html = badges.map((b, i) => `<div class="path-badge${b.earned ? " is-earned" : i === firstLocked ? " is-next" : " is-locked"}"><span aria-hidden="true">${b.icon}</span><strong>${b.name}</strong><small>${b.earned ? "گرفته شد ✓" : i === firstLocked ? "در حال انجام" : b.hint}</small></div>`).join("");
+    return `
+        <section class="robo-card" aria-label="نشان‌های مسیر روبو">
+          <h2 class="robo-card__title">🏅 نشان‌های مسیر روبو</h2>
+          <p class="robo-card__muted">نشان فقط آخر فصل نیست؛ در هر مرحله از سفر، پیشرفتت دیده و تشویق می‌شود. نشان پایانی فصل با آزمون قسمت ۲۰ داده می‌شود.</p>
+          <div class="path-badges">${html}</div>
         </section>`;
   }
 
@@ -1074,9 +1179,10 @@
           </div>
         </section>
 
-        ${dailyGoalHTML(episodes)}
-        ${labHTML()}
-        ${midBadgesHTML(episodes)}
+        ${planHTML(episodes)}
+        ${labsHTML()}
+        ${builderHTML()}
+        ${badges12HTML(episodes)}
         ${seasonPathHTML(episodes, total)}
 
         <section class="features" aria-label="امکانات برنامه">
@@ -1784,8 +1890,117 @@
         const dogs = kinds.length - cats;
         const guess = cats >= dogs ? "گربه 🐱" : "سگ 🐶";
         result.innerHTML = "حدس روبو: <b>" + guess + "</b><br>چون از " + toFa(kinds.length) + " مثال، " + toFa(Math.max(cats, dogs)) + " تایش شبیه این بود. مثال بیشتر و درست‌تر یعنی حدس بهتر!";
-        writeJSON(KEYS.labDone, todayKey());
+        markLabDone("data");
         showToast("آزمایشگاه امروز انجام شد ⭐");
+        return;
+      }
+
+
+      const labTab = target.closest("[data-lab-tab]");
+      if (labTab) { activeLab = labTab.dataset.labTab; renderRoute(); return; }
+      const promptPart = target.closest("[data-prompt-part]");
+      if (promptPart) {
+        const i = Number(promptPart.dataset.promptPart);
+        if (promptPicks.has(i)) promptPicks.delete(i); else promptPicks.add(i);
+        promptPart.classList.toggle("is-selected", promptPicks.has(i));
+        promptPart.setAttribute("aria-pressed", promptPicks.has(i) ? "true" : "false");
+        const r = document.getElementById("prompt-result");
+        if (r) r.textContent = promptPicks.size ? "تکه‌های انتخاب‌شده: " + Array.from(promptPicks).map((x) => PROMPT_PARTS[x]).join(" | ") : "هنوز تکه‌ای انتخاب نشده است.";
+        return;
+      }
+      if (target.closest("[data-prompt-build]")) {
+        const r = document.getElementById("prompt-result");
+        if (!r) return;
+        if (promptPicks.size >= 3) {
+          r.innerHTML = "<b>دستور کامل شد ⭐</b><br>«یک پوستر بساز؛ " + Array.from(promptPicks).map((x) => PROMPT_PARTS[x]).join("؛ ") + ".»";
+          markLabDone("prompt"); showToast("آزمایشگاه دستور انجام شد ⭐");
+        } else r.textContent = "روبو می‌گوید دست‌کم سه تکه انتخاب کن تا دستور روشن شود.";
+        return;
+      }
+      const newsChoice = target.closest("[data-news-choice]");
+      if (newsChoice) {
+        const r = document.getElementById("news-result");
+        if (!r) return;
+        if (newsChoice.dataset.newsChoice === "right") {
+          r.innerHTML = "<b>آفرین، کارآگاه روبو! 🔎</b><br>اول منبع، نویسنده و تاریخ را بررسی می‌کنیم؛ تکرار یک خبر دلیل درست بودنش نیست.";
+          markLabDone("news"); showToast("آزمایشگاه خبر انجام شد ⭐");
+        } else r.innerHTML = "<b>صبر کن! ✋</b><br>قبل از فرستادن، منبع و تاریخ خبر را بررسی کن.";
+        return;
+      }
+      const privacyChoice = target.closest("[data-privacy-choice]");
+      if (privacyChoice) {
+        const id = privacyChoice.dataset.privacyChoice;
+        const r = document.getElementById("privacy-result");
+        if (!r) return;
+        if (id === "password" || id === "location") {
+          privacyPicks.add(id);
+          privacyChoice.classList.add("is-selected");
+          if (privacyPicks.size >= 2) {
+            r.innerHTML = "<b>سپر حریم کامل شد 🛡️</b><br>رمز، کد تأیید و موقعیت زنده را به برنامهٔ ناشناس نمی‌دهیم.";
+            markLabDone("privacy"); showToast("آزمایشگاه حریم انجام شد ⭐");
+          } else r.textContent = "درست است؛ یک گزینهٔ خطرناک دیگر هم پیدا کن.";
+        } else r.textContent = "این گزینه معمولاً خطرناک نیست؛ دنبال رمز و موقعیت زنده بگرد.";
+        return;
+      }
+      const planLevel = target.closest("[data-plan-level]");
+      if (planLevel) {
+        state.level = planLevel.dataset.planLevel === "2" ? "2" : "1";
+        writeJSON(KEYS.level, state.level);
+        renderRoute();
+        return;
+      }
+      const planTask = target.closest("[data-plan-task]");
+      if (planTask) {
+        const plan = planState();
+        const today = plan.days[todayKey()] || {};
+        const id = planTask.dataset.planTask;
+        today[id] = !today[id];
+        plan.days[todayKey()] = today;
+        savePlan(plan);
+        renderRoute();
+        return;
+      }
+      const featurePick = target.closest("[data-feature-pick]");
+      if (featurePick) {
+        const i = Number(featurePick.dataset.featurePick);
+        if (featurePicks.has(i)) featurePicks.delete(i); else featurePicks.add(i);
+        featurePick.classList.toggle("is-selected", featurePicks.has(i));
+        featurePick.setAttribute("aria-pressed", featurePicks.has(i) ? "true" : "false");
+        const r = document.getElementById("model-result");
+        if (r) r.textContent = featurePicks.size ? "ویژگی‌های مدل: " + Array.from(featurePicks).map((x) => FEATURES[x]).join("، ") : "هنوز مدلی ساخته نشده است.";
+        return;
+      }
+      if (target.closest("[data-train-model]")) {
+        const r = document.getElementById("model-result");
+        if (!r) return;
+        if (featurePicks.size < 2) { r.textContent = "روبو می‌گوید دست‌کم دو ویژگی انتخاب کن تا مدل یاد بگیرد."; return; }
+        const irrelevant = Array.from(featurePicks).some((x) => FEATURES[x] === "نام صاحب باغ");
+        r.innerHTML = irrelevant
+          ? "<b>مدل ساخته شد، اما یک هشدار دارد ⚠️</b><br>«نام صاحب باغ» به سالم بودن میوه ربطی ندارد و می‌تواند مدل را گمراه کند."
+          : "<b>مدل تو ساخته شد ⭐</b><br>در آزمایش، ۸ میوه از ۱۰ میوه را درست تشخیص داد. حالا یک مثال تازه به آن بده و نتیجه را بررسی کن.";
+        const saved = builderState(); saved.modelDone = true; writeJSON(KEYS.builder, saved);
+        showToast("مدل تو ساخته شد ⭐");
+        return;
+      }
+      const agentPart = target.closest("[data-agent-part]");
+      if (agentPart) {
+        const id = agentPart.dataset.agentPart;
+        if (agentPicks.has(id)) agentPicks.delete(id); else agentPicks.add(id);
+        agentPart.classList.toggle("is-selected", agentPicks.has(id));
+        agentPart.setAttribute("aria-pressed", agentPicks.has(id) ? "true" : "false");
+        const card = document.getElementById("agent-card");
+        if (card) card.textContent = agentPicks.size === 3
+          ? "ایجنت روبو آماده است: کتاب مناسب سن را از فهرست داخل اپ پیدا می‌کند و اطلاعات شخصی نمی‌گیرد."
+          : "ایجنت کامل نیست؛ هدف، ابزار و قانون ایمنی هر سه لازم‌اند.";
+        return;
+      }
+      if (target.closest("[data-run-agent]")) {
+        const r = document.getElementById("agent-result");
+        if (!r) return;
+        if (agentPicks.size < 3) { r.textContent = "ایجنت کامل نیست؛ هدف، ابزار و قانون ایمنی هر سه لازم‌اند."; return; }
+        r.innerHTML = "<b>ایجنت اجرا شد 🤖</b><br>سه کتاب مناسب پیدا کرد، دلیل انتخاب هرکدام را گفت و هیچ اطلاعات شخصی نخواست.";
+        const saved = builderState(); saved.agentDone = true; writeJSON(KEYS.builder, saved);
+        showToast("ایجنت تو اجرا شد 🤖");
         return;
       }
 

@@ -2679,3 +2679,41 @@ a.is-locked {
 .path-node.is-locked{opacity:.5;cursor:not-allowed}
 .path-node.is-purchase-locked{border-color:rgba(232,184,75,.8);color:var(--gold,#e8b84b)}
 @media (max-width:520px){.daily-goal__row{align-items:flex-start}.daily-goal__ring{width:78px;height:78px}.daily-goal__ring b{width:60px;height:60px;font-size:.85rem}.trust-pill{font-size:.82rem}}
+
+
+/* چهار مزیت روبو: برنامه ۲۰روزه، آزمایشگاه‌ها، کارگاه سازنده، ۱۲ نشان */
+.choice-row{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0}
+.choice-btn,.chip-btn{font-family:inherit;cursor:pointer;min-height:54px;border-radius:17px;padding:12px 8px;font-size:.98rem;font-weight:800;color:var(--text);background:rgba(255,255,255,.06);border:2px solid rgba(39,224,208,.4)}
+.choice-btn.is-selected,.chip-btn.is-selected{background:rgba(123,77,255,.5);border-color:var(--gold,#ffd15c);box-shadow:0 0 0 3px rgba(255,209,92,.18)}
+.plan-week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:12px 0;text-align:center}
+.plan-day{padding:9px 1px;border-radius:15px;background:rgba(255,255,255,.05);border:1px solid rgba(39,224,208,.3);font-size:.74rem;line-height:1.7;color:var(--muted,#c9c4e8)}
+.plan-day b{display:block;font-size:1rem;color:var(--text)}
+.plan-day.is-done{background:rgba(39,224,208,.28)}
+.plan-day.is-today{background:rgba(123,77,255,.5);border-color:var(--gold,#ffd15c);box-shadow:0 0 0 3px rgba(255,209,92,.18)}
+.plan-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;margin:12px 0}
+.plan-stats div{padding:11px 3px;border-radius:17px;background:rgba(0,0,0,.25)}
+.plan-stats b{display:block;color:var(--gold,#ffd15c);font-size:1.05rem}
+.plan-stats span{font-size:.78rem;color:var(--muted,#c9c4e8)}
+.plan-task{display:flex;gap:11px;align-items:center;padding:13px;margin:9px 0;border-radius:18px;background:rgba(0,0,0,.22);border:1px solid rgba(39,224,208,.3)}
+.plan-check{flex:none;width:34px;height:34px;border-radius:50%;font-family:inherit;font-weight:900;cursor:pointer;color:#171239;background:transparent;border:2px solid #27e0d0}
+.plan-task.is-done .plan-check{background:var(--gold,#ffd15c);border-color:var(--gold,#ffd15c)}
+.plan-task__body{flex:1;min-width:0;line-height:1.9}
+.plan-task__body small{display:block;color:var(--muted,#c9c4e8)}
+.robo-safety{margin:12px 0 0;padding:12px;border-radius:17px;line-height:2;background:rgba(39,224,208,.1);border:1px solid rgba(39,224,208,.4)}
+.lab-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:12px 0}
+.lab-panel{padding:15px;border-radius:20px;background:rgba(0,0,0,.22);border:1px solid rgba(39,224,208,.3)}
+.lab-panel h3,.robo-builder h3{margin:6px 0 8px}
+.chip-row{display:flex;flex-wrap:wrap;gap:8px;margin:11px 0}
+.chip-btn{min-height:48px;border-radius:999px;padding:10px 14px;font-size:.92rem}
+.builder-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:12px 0;text-align:center}
+.builder-steps div{padding:10px 2px;border-radius:15px;background:rgba(255,255,255,.05);border:1px solid rgba(123,77,255,.4);font-size:.8rem;line-height:1.8}
+.builder-steps b{display:block;font-size:1.05rem;color:var(--gold,#ffd15c)}
+.agent-card{padding:15px;margin:11px 0;border-radius:20px;line-height:2;background:linear-gradient(145deg,rgba(123,77,255,.35),rgba(39,224,208,.12));border:1px solid rgba(123,77,255,.6)}
+.path-badges{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;text-align:center;margin-top:12px}
+.path-badge{display:grid;gap:2px;align-content:center;min-height:112px;padding:13px 4px;border-radius:19px;background:rgba(255,255,255,.05);border:1px solid rgba(39,224,208,.3);font-size:.84rem;line-height:1.8}
+.path-badge span{font-size:1.9rem}
+.path-badge small{color:var(--muted,#c9c4e8)}
+.path-badge.is-earned{border-color:var(--gold,#ffd15c);background:rgba(255,209,92,.14)}
+.path-badge.is-next{border-color:var(--gold,#ffd15c);box-shadow:0 0 0 3px rgba(255,209,92,.16)}
+.path-badge.is-locked{opacity:.48;filter:grayscale(.6)}
+@media (max-width:520px){.lab-tabs{grid-template-columns:1fr 1fr}.path-badges{grid-template-columns:1fr 1fr}.plan-week{gap:4px}.plan-day{font-size:.68rem}}
