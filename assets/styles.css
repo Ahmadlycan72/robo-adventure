@@ -2636,3 +2636,16 @@ a.is-locked {
 .ep-card--purchase-locked .ep-card__summary,
 .ep-row--purchase-locked .ep-row__summary { color: var(--gold, #e8b84b); font-weight: 800; }
 .ep-row--purchase-locked .status-pill--locked { color: var(--gold, #e8b84b); border-color: rgba(232, 184, 75, 0.55); }
+
+/* نشان چارچوب‌های بین‌المللی روبو */
+.framework-home{margin-top:18px}
+.framework-badge{display:flex;gap:14px;align-items:center;padding:16px 18px;border-radius:22px;background:linear-gradient(160deg,rgba(255,209,92,.16),rgba(39,224,208,.07));border:1px solid rgba(255,209,92,.45);box-shadow:0 10px 28px rgba(0,0,0,.28)}
+.framework-badge__medal{flex:none;width:72px;height:72px;display:grid;place-items:center}
+.framework-badge__medal svg{width:72px;height:72px;filter:drop-shadow(0 6px 14px rgba(58,36,0,.45))}
+.framework-badge__body{display:grid;gap:4px}
+.framework-badge__title{color:var(--gold);font-size:1.02rem;line-height:1.9}
+.framework-badge__text{line-height:2;color:var(--text)}
+.framework-badge__note{line-height:1.9;color:var(--muted,#c9c4e8);font-size:.88rem}
+.framework-badge--compact{padding:10px 14px;border-radius:999px}
+.framework-badge--compact .framework-badge__medal,.framework-badge--compact .framework-badge__medal svg{width:44px;height:44px}
+@media (max-width:520px){.framework-badge{align-items:flex-start;padding:14px}.framework-badge__medal,.framework-badge__medal svg{width:58px;height:58px}}

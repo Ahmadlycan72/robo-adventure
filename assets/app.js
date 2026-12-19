@@ -6,9 +6,9 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.17.0";
+  const APP_VERSION = "1.18.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v32";
+  const CONTENT_CACHE = "robo-content-v33";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -741,6 +741,31 @@
 
   /* ---------- صفحهٔ اصلی ---------- */
 
+
+  /* نشان اختصاصی روبو؛ بدون لوگوی هیچ سازمانی. */
+  function frameworkBadgeHTML(compact) {
+    return `
+      <div class="framework-badge${compact ? " framework-badge--compact" : ""}" role="note" aria-label="طراحی‌شده بر پایه چارچوب‌های بین‌المللی آموزش هوش مصنوعی">
+        <span class="framework-badge__medal" aria-hidden="true">
+          <svg viewBox="0 0 64 64" focusable="false">
+            <defs><linearGradient id="fwGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".55" stop-color="#ffd15c"/><stop offset="1" stop-color="#f5a623"/></linearGradient></defs>
+            <path d="M22 4h8l4 12-6 4-6-16Z" fill="#7b4dff"/>
+            <path d="M42 4h-8l-4 12 6 4 6-16Z" fill="#27e0d0"/>
+            <circle cx="32" cy="38" r="22" fill="url(#fwGold)" stroke="#fff3c4" stroke-width="2"/>
+            <circle cx="32" cy="38" r="17" fill="#123a5c"/>
+            <circle cx="32" cy="38" r="10" fill="none" stroke="#27e0d0" stroke-width="2"/>
+            <path d="M22 38h20M32 28c4 3 4 17 0 20M32 28c-4 3-4 17 0 20" fill="none" stroke="#27e0d0" stroke-width="1.6"/>
+            <path d="m32 18 1.8 4.2L38 24l-4.2 1.8L32 30l-1.8-4.2L26 24l4.2-1.8L32 18Z" fill="#ffd15c"/>
+          </svg>
+        </span>
+        <span class="framework-badge__body">
+          <strong class="framework-badge__title">طراحی‌شده بر پایه چارچوب‌های بین‌المللی</strong>
+          ${compact ? "" : `<span class="framework-badge__text">محتوای این اپ با الهام از چارچوب‌های بین‌المللی آموزش هوش مصنوعی یونسکو، OECD و AI4K12 طراحی شده است.</span>
+          <span class="framework-badge__note">این اپ وابسته یا مورد تأیید این سازمان‌ها نیست.</span>`}
+        </span>
+      </div>`;
+  }
+
   function renderHome() {
     const episodes = state.episodes;
     const available = episodes.length;
@@ -851,6 +876,10 @@
             <span class="feature__icon">${ICONS.shield}</span>
             <div><h3 class="feature__title">فضای امن</h3><p class="feature__text">بدون تبلیغ، چت، کامنت و لینک بیرونی</p></div>
           </div>
+        </section>
+
+        <section class="framework-home" aria-label="چارچوب آموزشی">
+          ${frameworkBadgeHTML(false)}
         </section>
 
       </div>`;
@@ -1372,6 +1401,7 @@
               <li>اگر حساب کاربری ساخته شود، نام کاربری و بهترین نشان فصل اول در سرویس Supabase ذخیره می‌شود تا در ورود بعدی همان نشان در پروفایل دیده شود؛ بدون حساب، نشان فقط روی همین دستگاه می‌ماند</li>
               <li>محتوای خوانده‌شده برای مطالعهٔ آفلاین ذخیره می‌شود</li>
             </ul>
+            ${frameworkBadgeHTML(false)}
           </section>
 
           <section class="panel">
