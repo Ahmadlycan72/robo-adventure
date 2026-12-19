@@ -6,9 +6,9 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.21.0";
+  const APP_VERSION = "1.22.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v36";
+  const CONTENT_CACHE = "robo-content-v37";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -959,6 +959,7 @@
       </div>`).join("");
     return `
         <section class="robo-card plan20" aria-label="برنامه روزانه ۲۰روزه روبو">
+          <figure class="robo-section-head"><img src="assets/sections/section-daily.webp" alt="روبو، سارا و کیان روبه دوربین در مسیر نورانی برنامه روزانه جزیره‌های شناور" width="1280" height="720" loading="lazy" decoding="async" /><figcaption>روبو هدف امروز را نشان می‌دهد؛ سارا چالش ساختن را انتخاب می‌کند؛ کیان سؤال دقیق روز را می‌پرسد.</figcaption></figure>
           <h2 class="robo-card__title">📅 برنامه ۲۰روزه روبو <span class="robo-star" aria-hidden="true">★</span></h2>
           <p class="robo-card__muted">روزی حدود ۲۰ دقیقه: یک قسمت، یک آزمایشگاه و یک چالش کوتاه. سطح را انتخاب کن تا برنامه با سن تو تنظیم شود.</p>
           <div class="choice-row" role="group" aria-label="سطح برنامه">
@@ -991,6 +992,7 @@
     };
     return `
         <section class="robo-card robo-labs" aria-label="آزمایشگاه‌های تعاملی روبو">
+          <figure class="robo-section-head"><img src="assets/sections/section-labs.webp" alt="روبو، سارا و کیان روبه دوربین در آزمایشگاه داده، دستور روشن، کارآگاه خبر و سپر حریم" width="1280" height="720" loading="lazy" decoding="async" /><figcaption>هر آزمایشگاه یک مأموریت از روبو، سارا و کیان است.</figcaption></figure>
           <h2 class="robo-card__title">🧪 آزمایشگاه‌های روبو</h2>
           <p class="robo-card__muted">چهار مأموریت کوتاه کنار قسمت‌ها؛ روی هر آزمایشگاه بزن و همان‌جا امتحانش کن. انجام‌شده‌ها با ✓ مشخص‌اند.</p>
           <div class="lab-tabs">${tabs}</div>
@@ -1008,6 +1010,7 @@
     const agent = AGENT_PARTS.map((p) => `<button type="button" class="chip-btn${agentPicks.has(p.id) ? " is-selected" : ""}" data-agent-part="${p.id}" aria-pressed="${agentPicks.has(p.id)}">${esc(p.label)}</button>`).join("");
     return `
         <section class="robo-card robo-builder" aria-label="کارگاه سازنده روبو">
+          <figure class="robo-section-head"><img src="assets/sections/section-workshop.webp" alt="روبو، سارا و کیان روبه دوربین در کارگاه چوبی و مسی سازنده، کنار مدل میوه و ایجنت کتابخانه" width="1280" height="720" loading="lazy" decoding="async" /><figcaption>سارا می‌سازد، کیان آزمایش می‌کند و روبو قانون ایمنی را یادآوری می‌کند.</figcaption></figure>
           <h2 class="robo-card__title">🛠️ کارگاه سازنده روبو</h2>
           <p class="robo-card__muted">فقط مصرف‌کننده نیستی؛ مدل سادهٔ خودت را آموزش بده و برای روبو یک ایجنت امن طراحی کن.</p>
           <div class="builder-steps"><div><b>۱</b><span>داده انتخاب کن</span></div><div><b>۲</b><span>مدل را آموزش بده</span></div><div><b>۳</b><span>آزمایش کن</span></div></div>
@@ -1050,6 +1053,7 @@
     const html = badges.map((b, i) => `<div class="path-badge${b.earned ? " is-earned" : i === firstLocked ? " is-next" : " is-locked"}"><span aria-hidden="true">${b.icon}</span><strong>${b.name}</strong><small>${b.earned ? "گرفته شد ✓" : i === firstLocked ? "در حال انجام" : b.hint}</small></div>`).join("");
     return `
         <section class="robo-card" aria-label="نشان‌های مسیر روبو">
+          <figure class="robo-section-head"><img src="assets/sections/section-badges.webp" alt="روبو، سارا و کیان روبه دوربین زیر نشان‌های رنگی مسیر در تراس جشن جزیره‌ها" width="1280" height="720" loading="lazy" decoding="async" /><figcaption>هر نشان را روبو، سارا و کیان با هم به تو می‌دهند.</figcaption></figure>
           <h2 class="robo-card__title">🏅 نشان‌های مسیر روبو</h2>
           <p class="robo-card__muted">نشان فقط آخر فصل نیست؛ در هر مرحله از سفر، پیشرفتت دیده و تشویق می‌شود. نشان پایانی فصل با آزمون قسمت ۲۰ داده می‌شود.</p>
           <div class="path-badges">${html}</div>
