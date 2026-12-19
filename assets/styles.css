@@ -2795,3 +2795,16 @@ button:disabled{opacity:.45}
 .ep-row--timer-locked .status-pill--locked{color:var(--gold,#ffd15c);border-color:rgba(245,197,66,.55)}
 .path-node.is-timer-locked{border-color:rgba(245,197,66,.85);color:var(--gold,#ffd15c);opacity:.85}
 @media (prefers-reduced-motion:reduce){.daily-timer .progress-bar i{transition:none!important}}
+
+/* نشان‌های تصویری مسیر (پله ۲) */
+.path-badges{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.path-badge{align-content:start;min-height:0;padding:14px 10px}
+.path-badge img{width:96px;height:96px;object-fit:cover;border-radius:50%;margin:0 auto}
+.path-badge.is-locked{opacity:1;filter:none}
+.path-badge.is-locked img{filter:grayscale(.85) brightness(.65)}
+.path-badge.is-earned{border-color:#2ee6a8;background:rgba(46,230,168,.1)}
+.path-badge.is-next{box-shadow:0 0 0 2px rgba(255,201,60,.35)}
+.path-badge__tag{justify-self:center;background:rgba(255,209,92,.16);color:var(--gold,#ffd15c);border-radius:999px;padding:1px 10px;font-size:.74rem!important}
+.path-badge p{margin:0;color:var(--muted,#c9c4e8);font-size:.84rem;line-height:1.9}
+.path-badge__bar{display:block;height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+.path-badge__bar i{display:block;height:100%;background:linear-gradient(90deg,#2ee6a8,#ffc93c)}

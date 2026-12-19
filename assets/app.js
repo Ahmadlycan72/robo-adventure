@@ -6,9 +6,9 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.25.0";
+  const APP_VERSION = "1.26.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v41";
+  const CONTENT_CACHE = "robo-content-v42";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -28,6 +28,7 @@
     plan: "robo:plan20:v1",
     builder: "robo:builder:v1",
     dailyTimer: "robo:daily-timer:v1",
+    pathBadges: "robo:path-badges:v1",
   };
 
   const view = document.getElementById("view");
@@ -1304,28 +1305,41 @@
     const plan = planState();
     const best = loadBestBadge();
     const ep = (n) => episodeDone(episodes.find((item) => Number(item.number) === n));
+    const episodeDays = Object.values(plan.days || {}).filter((day) => day && day.episode).length;
+    const streakDays = Math.max(episodeDays, planStreak(plan));
+    const galleryCount = Array.isArray(builder.gallery) ? builder.gallery.length : 0;
+    /* شرط تازه مهارتی است؛ شرط قبلی (legacy) هم نگه داشته شده تا نشان گرفته‌شده هیچ کاربری از دست نرود. */
     const badges = [
-      { icon: "🌱", name: "شروع سفر", hint: "قسمت ۱", earned: ep(1) },
-      { icon: "🧪", name: "آزمایشگر داده", hint: "۳ آزمایشگاه", earned: done.size >= 3 },
-      { icon: "✍️", name: "دستورنویس روشن", hint: "آزمایشگاه دستور", earned: done.has("prompt") },
-      { icon: "🔎", name: "کارآگاه خبر", hint: "قسمت ۱۴", earned: ep(14) },
-      { icon: "🛡️", name: "نگهبان حریم", hint: "قسمت ۱۵", earned: ep(15) },
-      { icon: "🎭", name: "شکارچی جعل", hint: "قسمت ۱۶", earned: ep(16) },
-      { icon: "🏫", name: "یادگیرنده هوشمند", hint: "قسمت ۱۷", earned: ep(17) },
-      { icon: "🎮", name: "بازی‌ساز منصف", hint: "قسمت ۱۸", earned: ep(18) },
-      { icon: "💡", name: "سازنده جوان", hint: "قسمت ۱۹ و مدل", earned: ep(19) && !!builder.modelDone },
-      { icon: "🤖", name: "طراح ایجنت", hint: "کارگاه روبو", earned: !!builder.agentDone || done.has("agent") },
-      { icon: "🔥", name: "مسیر پیوسته", hint: "۷ روز برنامه", earned: planStreak(plan) >= 7 },
-      { icon: "🏝️", name: "فاتح جزیره‌ها", hint: "آزمون قسمت ۲۰", earned: !!best },
+      { id: "start", img: "path-01", tag: "کنجکاوی", name: "شروع سفر", condition: "قسمت ۱ را تمام کن و به سؤال پایانی‌اش جواب بده", cur: ep(1) ? 1 : 0, total: 1, earned: ep(1), legacy: ep(1) },
+      { id: "data", img: "path-02", tag: "داده و مدل", name: "آزمایشگر داده", condition: "در ۳ آزمایشگاه، پیش‌بینی‌ات را قبل از دیدن نتیجه ثبت کن", cur: Math.min(done.size, 3), total: 3, earned: done.size >= 3, legacy: done.size >= 3 },
+      { id: "prompt", img: "path-03", tag: "دستور دقیق", name: "دستورنویس روشن", condition: "در آزمایشگاه دستور دقیق، دستوری بنویس که هر ۴ بخشش روشن باشد", cur: done.has("prompt") ? 1 : 0, total: 1, earned: done.has("prompt"), legacy: done.has("prompt") },
+      { id: "news", img: "path-04", tag: "بررسی منبع", name: "کارآگاه خبر", condition: "در آزمایشگاه کارآگاه خبر، خبر جعلی را با دلیل پیدا کن", cur: done.has("news") ? 1 : 0, total: 1, earned: done.has("news"), legacy: ep(14) },
+      { id: "privacy", img: "path-05", tag: "حریم خصوصی", name: "نگهبان حریم", condition: "در آزمایشگاه سپر حریم، همه اطلاعات شخصی را درست جدا کن", cur: done.has("privacy") ? 1 : 0, total: 1, earned: done.has("privacy"), legacy: ep(15) },
+      { id: "deepfake", img: "path-06", tag: "جعل عمیق", name: "شکارچی جعل", condition: "قسمت ۱۶ را تمام کن و چالش تشخیص جعل را درست انجام بده", cur: ep(16) ? 1 : 0, total: 1, earned: ep(16), legacy: ep(16) },
+      { id: "learner", img: "path-07", tag: "یادگیری با هوش مصنوعی", name: "یادگیرنده هوشمند", condition: "قسمت ۱۷ را تمام کن و برنامه یادگیری خودت را بنویس", cur: ep(17) ? 1 : 0, total: 1, earned: ep(17), legacy: ep(17) },
+      { id: "fair", img: "path-08", tag: "عدالت و سوگیری", name: "بازی‌ساز منصف", condition: "قسمت ۱۸ را تمام کن و قانون منصفانه بازی را انتخاب کن", cur: ep(18) ? 1 : 0, total: 1, earned: ep(18), legacy: ep(18) },
+      { id: "builder", img: "path-09", tag: "ساختن محصول", name: "سازنده جوان", condition: "در کارگاه سازنده، مدل بساز و کارت محصولت را ذخیره کن", cur: galleryCount > 0 || builder.modelDone ? 1 : 0, total: 1, earned: galleryCount > 0 || !!builder.modelDone, legacy: ep(19) && !!builder.modelDone },
+      { id: "agent", img: "path-10", tag: "ایجنت امن", name: "طراح ایجنت", condition: "در آزمایشگاه ایجنت امن، ایجنتی با قانون توقف و اجازه انسان بساز", cur: done.has("agent") || builder.agentDone ? 1 : 0, total: 1, earned: done.has("agent") || !!builder.agentDone, legacy: !!builder.agentDone || done.has("agent") },
+      { id: "streak", img: "path-11", tag: "پیوستگی", name: "مسیر پیوسته", condition: "۷ روز، هر روز یک قسمت تازه را واقعاً تمام کن", cur: Math.min(streakDays, 7), total: 7, earned: streakDays >= 7, legacy: planStreak(plan) >= 7 },
+      { id: "conqueror-path", img: "path-12", tag: "آزمون پایانی", name: "فاتح جزیره‌ها", condition: "در آزمون قسمت ۲۰ دست‌کم ۷ پاسخ درست از ۹ پاسخ بده", cur: best ? Math.min(best.bestScore, 9) : 0, total: 9, earned: !!best && best.bestScore >= 7, legacy: !!best },
     ];
+    /* نشان گرفته‌شده برای همیشه می‌ماند: اجتماع شرط تازه، شرط قبلی و رکورد ذخیره‌شده. */
+    const stored = new Set(safeArray(readJSON(KEYS.pathBadges, [])).filter((x) => typeof x === "string"));
+    badges.forEach((b) => { b.earned = b.earned || b.legacy || stored.has(b.id); if (b.earned) { stored.add(b.id); b.cur = Math.max(b.cur, b.total === 9 ? b.cur : b.total); } });
+    writeJSON(KEYS.pathBadges, Array.from(stored));
     const firstLocked = badges.findIndex((b) => !b.earned);
-    const html = badges.map((b, i) => `<div class="path-badge${b.earned ? " is-earned" : i === firstLocked ? " is-next" : " is-locked"}"><span aria-hidden="true">${b.icon}</span><strong>${b.name}</strong><small>${b.earned ? "گرفته شد ✓" : i === firstLocked ? "در حال انجام" : b.hint}</small></div>`).join("");
+    const html = badges.map((b, i) => {
+      const percent = Math.round((Math.min(b.cur, b.total) / b.total) * 100);
+      const status = b.earned ? "گرفته شد" : i === firstLocked ? "نشان بعدی تو" : "هنوز گرفته نشده";
+      return `<article class="path-badge${b.earned ? " is-earned" : i === firstLocked ? " is-next" : " is-locked"}"><img src="assets/badges/${b.img}.webp" alt="مدالیون نشان ${b.name}" width="360" height="360" loading="lazy" decoding="async" /><span class="path-badge__tag">${b.tag}</span><strong>${b.name}</strong><p>${b.condition}</p><span class="path-badge__bar" role="progressbar" aria-valuemin="0" aria-valuemax="${b.total}" aria-valuenow="${Math.min(b.cur, b.total)}" aria-label="پیشرفت نشان ${b.name}"><i style="width:${percent}%"></i></span><small>${status} • پیشرفت: ${toFa(Math.min(b.cur, b.total))} از ${toFa(b.total)}</small></article>`;
+    }).join("");
     return `
         <section class="robo-card" aria-label="نشان‌های مسیر روبو">
           <figure class="robo-section-head"><img src="assets/sections/section-badges.webp" alt="روبو، سارا و کیان روبه دوربین زیر نشان‌های رنگی مسیر در تراس جشن جزیره‌ها" width="1280" height="720" loading="lazy" decoding="async" /><figcaption>هر نشان را روبو، سارا و کیان با هم به تو می‌دهند.</figcaption></figure>
-          <h2 class="robo-card__title">🏅 نشان‌های مسیر روبو</h2>
-          <p class="robo-card__muted">نشان فقط آخر فصل نیست؛ در هر مرحله از سفر، پیشرفتت دیده و تشویق می‌شود. نشان پایانی فصل با آزمون قسمت ۲۰ داده می‌شود.</p>
+          <h2 class="robo-card__title">نشان‌های مسیر روبو</h2>
+          <p class="robo-card__muted">هر نشان برای یک مهارت واقعی است، نه فقط خواندن. نشان گرفته‌شده رنگی و روشن است؛ نشان گرفته‌نشده خاکستری است و شرط و پیشرفتت زیرش نوشته شده تا بدانی قدم بعدی چیست.</p>
           <div class="path-badges">${html}</div>
+          <p class="robo-safety">برای والدین: شرط هر نشان به انجام واقعی کار گره خورده است: پیش‌بینی قبل از نتیجه، دلیل آوردن، جدا کردن اطلاعات شخصی، ساختن محصول و آزمون پایانی. این طراحی با چارچوب‌های بین‌المللی آموزش هوش مصنوعی هم‌جهت است؛ این اپ وابسته یا مورد تأیید آن سازمان‌ها نیست.</p>
         </section>`;
   }
 
@@ -2553,6 +2567,7 @@
             writeJSON(KEYS.completed, []);
             writeJSON(KEYS.bookProgress, {});
             clearDailyTimer();
+            writeJSON(KEYS.pathBadges, []);
             renderRoute();
             showToast("پیشرفت مطالعه بازنشانی شد.");
           },
