@@ -1,86 +1,65 @@
-/* Chapter 1 access model: episodes 1-2 free; episode 3+ unlock with a one-time chapter purchase. No real payment yet, so no active buy button is created. Episode data is not changed here. */
+/* لایهٔ ۱ دسترسی فصل اول — قفل خرید:
+   قسمت‌های ۱ و ۲ رایگان‌اند؛ قسمت ۳ به بعد برای کاربری که فصل را نخریده
+   «قفل خرید» است. این با قانون پله‌پله (لایهٔ ۲ در app.js) فرق دارد:
+   پله‌پله برای خریدار فصل است و با رسیدن به صفحهٔ آخر هر قسمت، قسمت بعدی را باز می‌کند.
+   پرداخت واقعی هنوز فعال نیست؛ هیچ دکمهٔ خرید یا پرداخت جعلی ساخته نمی‌شود.
+   FREE_EPISODE_MAX=999 یعنی قفل خرید فعلاً برای بررسی احمد غیرفعال است؛
+   با برگرداندن آن به ۲ قفل خرید فعال می‌شود. hasSeasonAccess تنها از
+   entitlement ذخیره‌شده می‌خواند که فقط بعد از تأیید پرداخت واقعی (سرور) ثبت می‌شود. */
 (function () {
   "use strict";
-  var FREE_EPISODE_MAX = 999; // Purchase lock not active yet; sequential unlock lives in app.js (review via ?review=1)
-  var CHAPTER_TITLE = "جزیره‌های شناور";
-  var LOCKED_TEXT = "با خرید یک‌بارهٔ فصل باز می‌شود";
-  var COMING_SOON_TEXT = "خرید فصل به‌زودی فعال می‌شود";
+  var FREE_EPISODE_MAX = 999; // 999 = purchase lock inactive for Ahmad's review; set to 2 to activate
+  var SEASON_ACCESS_KEY = "robo:season-access:v1";
+  var PURCHASE_LOCK_TEXT = "با خرید فصل باز می‌شود";
+
+  function hasSeasonAccess() {
+    try { return window.localStorage.getItem(SEASON_ACCESS_KEY) === "1"; }
+    catch (error) { return false; }
+  }
+  function isFreeEpisode(number) {
+    return number !== null && number !== undefined && number <= Math.min(FREE_EPISODE_MAX, 2);
+  }
+  /* قفل خرید فقط وقتی برقرار است که قفل فعال باشد (FREE_EPISODE_MAX=2)،
+     قسمت از قسمت‌های رایگان جلوتر باشد و کاربر فصل را نخریده باشد. */
+  function isPurchaseLocked(number) {
+    if (number === null || number === undefined) return false;
+    if (FREE_EPISODE_MAX > 2) return false; // inactive during review period
+    if (number <= FREE_EPISODE_MAX) return false;
+    return !hasSeasonAccess();
+  }
   function episodeNumberFromHash(hash) {
     var match = String(hash || "").match(/^#\/(?:episode|book)\/(?:ep|book-?)?0*(\d+)(?:[/?#]|$)/);
     return match ? parseInt(match[1], 10) : null;
   }
-  function isLocked(number) { return number !== null && number > FREE_EPISODE_MAX; }
-  function guardRoute() {
-    if (isLocked(episodeNumberFromHash(window.location.hash))) {
-      window.location.hash = "#/episodes";
-      return true;
-    }
-    return false;
-  }
-  function makeAccessCard() {
-    var card = document.createElement("section");
-    card.className = "access-card";
-    card.setAttribute("aria-label", "دسترسی فصل اول: " + CHAPTER_TITLE);
-    card.innerHTML =
-      '<p class="access-card__eyebrow">فصل اول</p>' +
-      '<h2 class="access-card__title">' + CHAPTER_TITLE + "</h2>" +
-      '<p class="access-card__text">قسمت‌های ۱ و ۲ رایگان و بازند. ادامهٔ فصل از قسمت ۳ با خرید یک‌بارهٔ فصل باز می‌شود.</p>' +
-      '<p class="access-card__soon">' + COMING_SOON_TEXT + "</p>";
-    return card;
-  }
-  function insertAccessCard(view) {
-    return; // TEMPORARY
-    var hash = window.location.hash;
-    var onListPage = hash === "" || hash === "#/" || hash === "#/episodes";
-    if (!onListPage || view.querySelector(".access-card")) return;
-    var card = makeAccessCard();
-    var anchor = view.querySelector(".hero, .page-head, .episodes-head");
-    if (anchor) { anchor.insertAdjacentElement("afterend", card); return; }
-    var firstEpisode = view.querySelector(".ep-card, .ep-row");
-    if (firstEpisode && firstEpisode.parentNode) {
-      firstEpisode.parentNode.insertBefore(card, firstEpisode);
-      return;
-    }
-    view.appendChild(card);
-  }
-  function addBadge(link, className, text) {
-    if (link.querySelector("." + className)) return;
+
+  /* app.js هر دو لایه را رندر می‌کند؛ اینجا فقط API و برچسب «رایگان» می‌ماند
+     تا قفل خرید و قفل پله‌پله با هم قاطی نشوند. */
+  window.RoboAccess = {
+    FREE_EPISODE_MAX: FREE_EPISODE_MAX,
+    PURCHASE_LOCK_TEXT: PURCHASE_LOCK_TEXT,
+    hasSeasonAccess: hasSeasonAccess,
+    isFreeEpisode: isFreeEpisode,
+    isPurchaseLocked: isPurchaseLocked
+  };
+
+  function addFreeBadge(link) {
+    if (link.querySelector(".access-badge--free")) return;
     var badge = document.createElement("span");
-    badge.className = "access-badge " + className;
-    badge.textContent = text;
+    badge.className = "access-badge access-badge--free";
+    badge.textContent = "رایگان";
     var meta = link.querySelector(".ep-card__meta, .ep-row__meta");
     (meta || link).appendChild(badge);
   }
-  function lockLink(link) {
-    link.classList.add("is-locked");
-    link.setAttribute("aria-disabled", "true");
-    link.removeAttribute("href");
-    link.addEventListener("click", function (event) {
-      event.preventDefault();
-      event.stopPropagation();
-    });
-    addBadge(link, "access-badge--locked", "🔒 با خرید فصل");
-    if (!link.querySelector(".access-lock-note")) {
-      var note = document.createElement("span");
-      note.className = "access-lock-note";
-      note.textContent = LOCKED_TEXT + "؛ " + COMING_SOON_TEXT;
-      var body = link.querySelector(".ep-card__body, .ep-row__body");
-      (body || link).appendChild(note);
-    }
-  }
   function applyAccessRules() {
-    if (guardRoute()) return;
     var view = document.getElementById("view");
     if (!view) return;
-    insertAccessCard(view);
     var links = view.querySelectorAll('a[href^="#/episode/"], a[href^="#/book/"]');
     Array.prototype.forEach.call(links, function (link) {
       if (link.dataset.accessApplied) return;
       var number = episodeNumberFromHash(link.getAttribute("href"));
       if (number === null) return;
       link.dataset.accessApplied = "1";
-      if (isLocked(number)) lockLink(link);
-      else if (number <= 2 && (link.classList.contains("ep-card") || link.classList.contains("ep-row"))) addBadge(link, "access-badge--free", "رایگان");
+      if (number <= 2 && (link.classList.contains("ep-card") || link.classList.contains("ep-row"))) addFreeBadge(link);
     });
   }
   var scheduled = false;
@@ -89,7 +68,6 @@
     scheduled = true;
     window.requestAnimationFrame(function () { scheduled = false; applyAccessRules(); });
   }
-  guardRoute();
   window.addEventListener("hashchange", scheduleApply);
   document.addEventListener("DOMContentLoaded", scheduleApply);
   scheduleApply();

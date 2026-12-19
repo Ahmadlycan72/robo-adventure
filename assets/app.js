@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.15.0";
+  const APP_VERSION = "1.16.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
   const CONTENT_CACHE = "robo-content-v30";
   const KEYS = {
@@ -248,14 +248,29 @@
     }
     if (!already && options.notify) {
       const next = getNextEpisode(episode);
-      if (next) showToast(`آفرین! قسمت ${toFa(next.number)} باز شد 🔓`);
+      if (next && episodeLockReason(next) === "purchase") {
+        showToast("آفرین! قسمت‌های رایگان را تمام کردی؛ ادامه با خرید فصل باز می‌شود 🔒");
+      } else if (next) {
+        showToast(`آفرین! قسمت ${toFa(next.number)} باز شد 🔓`);
+      }
     }
     return !already;
   }
 
-  function isEpisodeUnlocked(episode) {
-    if (!episode) return false;
-    if (state.reviewMode) return true;
+  /* دو لایهٔ قفل جدا از هم‌اند:
+     ۱) قفل خرید (access.js): قسمت ۳ به بعد برای کاربری که فصل را نخریده؛
+        قسمت‌های ۱ و ۲ رایگان‌اند. فعلاً FREE_EPISODE_MAX=999 و غیرفعال است.
+     ۲) قانون پله‌پله: برای خریدار فصل (و در قسمت‌های رایگان برای همه)؛
+        رسیدن به صفحهٔ آخر قسمت N قسمت N+1 را باز می‌کند.
+     اولویت نمایش با قفل خرید است. حالت بررسی احمد (?review=1) هر دو را باز می‌کند. */
+  function isPurchaseLocked(episode) {
+    const number = episodeNumber(episode);
+    const access = window.RoboAccess;
+    if (access && typeof access.isPurchaseLocked === "function") return access.isPurchaseLocked(number);
+    return false; // access.js هنوز لود نشده؛ رفتار فعلی منتشرشده (قفل خرید غیرفعال) حفظ می‌شود
+  }
+
+  function isSequentiallyUnlocked(episode) {
     const number = episodeNumber(episode);
     if (number <= 1) return true;
     const prev = getPrevEpisode(episode) || getEpisode("ep" + String(number - 1).padStart(2, "0"));
@@ -264,9 +279,30 @@
     return state.completed.has(prevId) || state.read.has(prevId);
   }
 
+  function episodeLockReason(episode) {
+    if (!episode) return "sequential";
+    if (state.reviewMode) return null;
+    if (isPurchaseLocked(episode)) return "purchase";
+    if (!isSequentiallyUnlocked(episode)) return "sequential";
+    return null;
+  }
+
+  function isEpisodeUnlocked(episode) {
+    return episodeLockReason(episode) === null;
+  }
+
   function lockedEpisodeMessage(episode) {
     const number = episodeNumber(episode);
+    if (episodeLockReason(episode) === "purchase") {
+      return `قسمت‌های ۱ و ۲ رایگان‌اند؛ قسمت ${toFa(number)} با خرید فصل باز می‌شود 🔒`;
+    }
     return `اول قسمت ${toFa(Math.max(1, number - 1))} را تا صفحهٔ آخر بخوان تا قسمت ${toFa(number)} باز شود 🔒`;
+  }
+
+  function lockedEpisodeLabel(episode) {
+    return episodeLockReason(episode) === "purchase"
+      ? { summary: "با خرید فصل باز می‌شود", pill: "قفل خرید", modifier: " ep-card--purchase-locked" }
+      : { summary: "اول قسمت قبلی را تمام کن", pill: "قفل است", modifier: "" };
   }
 
   /* ---------- آزمون پایانی فصل اول و نشان جزیره‌ای ---------- */
@@ -823,10 +859,11 @@
   function epCardHTML(episode) {
     const isRead = state.read.has(episode.id);
     const locked = !isEpisodeUnlocked(episode);
+    const lockLabel = lockedEpisodeLabel(episode);
     const cover = episodeImages(episode)[0] || "";
     if (locked) {
       return `
-      <div class="ep-card ep-card--locked" aria-label="قسمت ${toFa(episode.number)} قفل است؛ ${esc(lockedEpisodeMessage(episode))}">
+      <div class="ep-card ep-card--locked${lockLabel.modifier}" aria-label="قسمت ${toFa(episode.number)} قفل است؛ ${esc(lockedEpisodeMessage(episode))}">
         <span class="ep-card__cover">
           ${cover ? `<img class="ep-card__img" src="${esc(cover)}" alt="" loading="lazy" decoding="async" />` : ""}
           <span class="ep-card__num">قسمت ${toFa(episode.number)}</span>
@@ -834,8 +871,8 @@
         </span>
         <span class="ep-card__body">
           <strong class="ep-card__title">${esc(episode.title)}</strong>
-          <span class="ep-card__summary">اول قسمت قبلی را تمام کن</span>
-          <span class="ep-card__meta"><span>${ICONS.lock} قفل است</span></span>
+          <span class="ep-card__summary">${lockLabel.summary}</span>
+          <span class="ep-card__meta"><span>${ICONS.lock} ${lockLabel.pill}</span></span>
         </span>
       </div>`;
     }
@@ -932,8 +969,9 @@
     const isOffline = state.offline.has(episode.id);
     const cover = episodeImages(episode)[0] || "";
     if (!isEpisodeUnlocked(episode)) {
+      const lockLabel = lockedEpisodeLabel(episode);
       return `
-      <div class="ep-row ep-row--locked" aria-label="قسمت ${toFa(episode.number)} قفل است؛ ${esc(lockedEpisodeMessage(episode))}">
+      <div class="ep-row ep-row--locked${lockLabel.modifier.replace("ep-card", "ep-row")}" aria-label="قسمت ${toFa(episode.number)} قفل است؛ ${esc(lockedEpisodeMessage(episode))}">
         <span class="ep-row__thumb">
           ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" decoding="async" />` : ""}
           <span class="ep-row__num">${toFa(episode.number)}</span>
@@ -941,9 +979,9 @@
         </span>
         <span class="ep-row__body">
           <strong class="ep-row__title">${esc(episode.title)}</strong>
-          <span class="ep-row__summary">اول قسمت قبلی را تمام کن</span>
+          <span class="ep-row__summary">${lockLabel.summary}</span>
           <span class="ep-row__meta">
-            <span class="status-pill status-pill--locked">${ICONS.lock} قفل است</span>
+            <span class="status-pill status-pill--locked">${ICONS.lock} ${lockLabel.pill}</span>
             <span class="status-pill">${ICONS.clock} ${toFa(episode.minutes || 4)} دقیقه</span>
           </span>
         </span>
