@@ -6,10 +6,10 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.11.0";
+  const APP_VERSION = "1.12.0";
   const DATA_URL = "data/episodes.json";
-  const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json"];
-  const CONTENT_CACHE = "robo-content-v26";
+  const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
+  const CONTENT_CACHE = "robo-content-v27";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -19,6 +19,8 @@
     legacyBook: "robo:book-cache",
     bookProgress: "robo:book-progress",
     parent: "robo:parent-unlocked",
+    examAttempt: "robo:season1-exam-attempt:v1",
+    examBadge: "robo:season1-exam-badge:v1",
   };
 
   const view = document.getElementById("view");
@@ -62,6 +64,8 @@
     loading: true,
     error: null,
     book: null,
+    exam: null,
+    examOwner: null,
   };
 
   /* ---------- ابزارها ---------- */
@@ -193,6 +197,175 @@
     writeJSON(KEYS.bookProgress, map);
   }
 
+  /* ---------- آزمون پایانی فصل اول و نشان جزیره‌ای ---------- */
+  const DEFAULT_BADGES = [
+    { id: "conqueror", minScore: 9, maxScore: 9, emoji: "🏝️", name: "فاتح جزیره‌های شناور", description: "همهٔ ایستگاه‌های فصل اول را با موفقیت گذراندی و برای شهر سازنده‌ها آماده‌ای." },
+    { id: "map-reader", minScore: 7, maxScore: 8, emoji: "🗺️", name: "نقشه‌خوان جزیره‌ها", description: "راه جزیره‌ها را خوب می‌شناسی؛ نکته‌های مرور را ببین تا نشان بعدی را بگیری." },
+    { id: "traveler", minScore: 5, maxScore: 6, emoji: "🧭", name: "مسافر جزیره‌ها", description: "سفرت در فصل اول خوب پیش رفته است؛ چند ایستگاه را مرور کن و دوباره تلاش کن." },
+    { id: "newcomer", minScore: 0, maxScore: 4, emoji: "🌱", name: "تازه‌وارد جزیره‌ها", description: "سفر تازه شروع شده است؛ قسمت‌های پیشنهادشده را مرور کن و هر وقت آماده بودی دوباره آزمون بده." },
+  ];
+
+  function examQuestions(episode) {
+    return (episode.pages || []).filter((page) => page.exam && Array.isArray(page.exam.options));
+  }
+  function isExamEpisode(episode) {
+    return examQuestions(episode).length > 0;
+  }
+  function currentUsername() {
+    try {
+      if (window.RoboAuth && window.RoboAuth.username) return String(window.RoboAuth.username);
+    } catch (error) { /* نادیده بگیر */ }
+    const session = readJSON("robo-auth-session-v1", null);
+    return session && session.username ? String(session.username) : "";
+  }
+  function examOwner() {
+    return currentUsername() || "guest";
+  }
+  function blankAttempt(total) {
+    return { answers: Array(total).fill(null), locked: Array(total).fill(false), completedAt: null, score: null };
+  }
+  function loadExamAttempt(episode) {
+    const total = examQuestions(episode).length;
+    const owner = examOwner();
+    const map = readJSON(KEYS.examAttempt, {});
+    const saved = map && typeof map === "object" ? map[owner] : null;
+    const attempt = blankAttempt(total);
+    if (saved && Array.isArray(saved.answers)) {
+      attempt.answers = attempt.answers.map((_, i) => {
+        const v = saved.answers[i];
+        return Number.isInteger(v) && v >= 0 && v <= 3 ? v : null;
+      });
+      attempt.locked = attempt.locked.map((_, i) => !!(saved.locked && saved.locked[i]) && attempt.answers[i] !== null);
+      attempt.completedAt = saved.completedAt || null;
+      attempt.score = Number.isInteger(saved.score) ? saved.score : null;
+    }
+    state.exam = attempt;
+    state.examOwner = owner;
+    return attempt;
+  }
+  function saveExamAttempt() {
+    if (!state.exam) return;
+    const map = readJSON(KEYS.examAttempt, {});
+    const next = map && typeof map === "object" && !Array.isArray(map) ? map : {};
+    next[state.examOwner || examOwner()] = state.exam;
+    writeJSON(KEYS.examAttempt, next);
+  }
+  function ensureExam(episode) {
+    if (!isExamEpisode(episode)) { state.exam = null; state.examOwner = null; return null; }
+    if (!state.exam || state.examOwner !== examOwner() || state.exam.answers.length !== examQuestions(episode).length) {
+      loadExamAttempt(episode);
+    }
+    return state.exam;
+  }
+  function examScore(episode) {
+    const attempt = ensureExam(episode);
+    if (!attempt) return 0;
+    return examQuestions(episode).reduce((sum, page, i) => sum + (attempt.answers[i] === page.exam.correctIndex ? 1 : 0), 0);
+  }
+  function examComplete(episode) {
+    const attempt = ensureExam(episode);
+    return !!attempt && attempt.answers.every((answer) => answer !== null);
+  }
+  function firstUnansweredPage(episode) {
+    const attempt = ensureExam(episode);
+    const index = attempt ? attempt.answers.findIndex((answer) => answer === null) : -1;
+    return index >= 0 ? examQuestions(episode)[index].page : (episode.pages || []).length;
+  }
+  function badgeForScore(episode, score) {
+    const badges = episode && Array.isArray(episode.badges) && episode.badges.length ? episode.badges : DEFAULT_BADGES;
+    return badges.find((badge) => score >= badge.minScore && score <= badge.maxScore) || badges[badges.length - 1];
+  }
+  function badgeById(id) {
+    return DEFAULT_BADGES.find((badge) => badge.id === id) || null;
+  }
+  function loadBestBadge() {
+    const owner = examOwner();
+    const map = readJSON(KEYS.examBadge, {});
+    let best = map && typeof map === "object" ? map[owner] : null;
+    try {
+      const remote = window.RoboAuth && window.RoboAuth.badge;
+      if (remote && Number.isInteger(remote.bestScore) && (!best || remote.bestScore > best.bestScore)) {
+        best = remote;
+        const next = map && typeof map === "object" && !Array.isArray(map) ? map : {};
+        next[owner] = best;
+        writeJSON(KEYS.examBadge, next);
+      }
+    } catch (error) { /* نشان محلی کافی است */ }
+    if (!best || !Number.isInteger(best.bestScore)) return null;
+    const badge = badgeById(best.badgeId) || badgeForScore(null, best.bestScore);
+    return { ...best, badge };
+  }
+  function recordBestBadge(episode, score) {
+    const owner = examOwner();
+    const map = readJSON(KEYS.examBadge, {});
+    const next = map && typeof map === "object" && !Array.isArray(map) ? map : {};
+    const previous = next[owner];
+    const badge = badgeForScore(episode, score);
+    if (!previous || score > previous.bestScore) {
+      next[owner] = { bestScore: score, badgeId: badge.id, emoji: badge.emoji, name: badge.name, earnedAt: new Date().toISOString() };
+      writeJSON(KEYS.examBadge, next);
+    }
+    const best = loadBestBadge();
+    try {
+      if (window.RoboAuth && typeof window.RoboAuth.recordSeasonBadge === "function" && best) {
+        window.RoboAuth.recordSeasonBadge({ bestScore: best.bestScore, badgeId: best.badge.id, emoji: best.badge.emoji, name: best.badge.name, earnedAt: best.earnedAt }).catch(() => {});
+      }
+    } catch (error) { /* نشان روی همین دستگاه ثبت شده است */ }
+    return best;
+  }
+  function formatBadgeDate(value) {
+    if (!value) return "";
+    try {
+      return new Intl.DateTimeFormat("fa-IR", { year: "numeric", month: "long", day: "numeric" }).format(new Date(value));
+    } catch (error) { return ""; }
+  }
+  function profileBadgeHTML() {
+    const best = loadBestBadge();
+    if (!best) {
+      return `<div class="profile-badge profile-badge--empty"><span class="profile-badge__emoji" aria-hidden="true">🏝️</span><div><strong>نشان جزیره‌ای فصل اول</strong><span>هنوز نشان نگرفته‌ای؛ در قسمت ۲۰ آزمون بده.</span></div><a class="btn btn--gold btn--sm" href="#/episode/ep20">آزمون قسمت ۲۰</a></div>`;
+    }
+    const date = formatBadgeDate(best.earnedAt);
+    return `<div class="profile-badge"><span class="profile-badge__emoji" aria-hidden="true">${esc(best.badge.emoji)}</span><div><strong>${esc(best.badge.name)}</strong><span>بهترین نتیجه: ${toFa(best.bestScore)} از ${toFa(9)}${date ? " • " + esc(date) : ""}</span></div><a class="btn btn--gold btn--sm" href="#/episode/ep20">آزمون دوباره</a></div>`;
+  }
+  function examQuestionHTML(episode, page) {
+    const attempt = ensureExam(episode);
+    const questions = examQuestions(episode);
+    const index = questions.findIndex((item) => item.page === page.page);
+    const selected = attempt ? attempt.answers[index] : null;
+    const locked = !!(attempt && attempt.locked[index]);
+    const letters = ["الف", "ب", "ج", "د"];
+    return `<section class="exam-box" aria-label="آزمون ${toFa(index + 1)} از ${toFa(questions.length)}">
+      <p class="exam-box__kicker">🧭 آزمون ${toFa(index + 1)} از ${toFa(questions.length)} ـ ${esc(page.exam.sourceLabel || "")}</p>
+      <h3 class="exam-box__question">${esc(page.exam.question)}</h3>
+      <div class="exam-options" role="radiogroup" aria-label="گزینه‌های پاسخ">
+        ${page.exam.options.map((option, optionIndex) => `<button class="exam-option ${selected === optionIndex ? "is-selected" : ""}" type="button" role="radio" aria-checked="${selected === optionIndex}" data-exam-option="${optionIndex}" data-exam-page="${page.page}" ${locked ? "disabled" : ""}><span class="exam-option__letter">${letters[optionIndex]}</span><span>${esc(option)}</span></button>`).join("")}
+      </div>
+      <p class="exam-box__hint">${locked ? "پاسخ این ایستگاه ثبت شده است." : selected === null ? "یک گزینه را انتخاب کن؛ تا پیش از رفتن به صفحهٔ بعد می‌توانی انتخابت را عوض کنی." : "انتخابت ثبت موقت شد؛ تا پیش از رفتن به صفحهٔ بعد می‌توانی عوضش کنی."}</p>
+    </section>`;
+  }
+  function examResultHTML(episode, page) {
+    const attempt = ensureExam(episode);
+    const questions = examQuestions(episode);
+    if (!attempt || !examComplete(episode)) {
+      return `<section class="exam-box exam-result"><h3>آزمون هنوز کامل نشده است</h3><p>برای دیدن نتیجه و نشان، هر ${toFa(questions.length)} سؤال را پاسخ بده.</p><button class="btn btn--primary" type="button" data-exam-goto="${firstUnansweredPage(episode)}">رفتن به سؤال بی‌پاسخ</button></section>`;
+    }
+    const score = examScore(episode);
+    const badge = badgeForScore(episode, score);
+    const best = loadBestBadge();
+    const wrong = questions.map((item, i) => ({ item, i })).filter(({ item, i }) => attempt.answers[i] !== item.exam.correctIndex);
+    const reviewHTML = wrong.length
+      ? `<div class="exam-review"><h4>نکته‌های مرور تو</h4>${wrong.map(({ item, i }) => `<div class="exam-review__item"><strong>ایستگاه ${toFa(i + 1)} ـ ${esc(item.title)}</strong><p>${esc(item.exam.explanation)}</p><p class="exam-review__note">${esc(item.exam.stationNote)}</p><span>مرور: ${esc(item.exam.review)}</span></div>`).join("")}</div>`
+      : `<p class="exam-result__perfect">🎉 همهٔ ایستگاه‌ها را درست گذراندی!</p>`;
+    return `<section class="exam-box exam-result" aria-label="نتیجهٔ آزمون فصل اول">
+      <p class="exam-result__score">نتیجهٔ تو: <strong>${toFa(score)} از ${toFa(questions.length)}</strong></p>
+      <div class="exam-badge"><span class="exam-badge__emoji" aria-hidden="true">${esc(badge.emoji)}</span><div><p class="exam-badge__label">نشان تو</p><h3>${esc(badge.name)}</h3><p>${esc(badge.description)}</p></div></div>
+      ${best && best.bestScore > score ? `<p class="exam-result__best">بهترین نشان پروفایلت همچنان ${esc(best.badge.emoji)} ${esc(best.badge.name)} با ${toFa(best.bestScore)} از ${toFa(questions.length)} است.</p>` : `<p class="exam-result__best">این نشان در پروفایلت در اپ روبو نمایش داده می‌شود.</p>`}
+      ${reviewHTML}
+      <button class="btn btn--soft" type="button" data-exam-retake>آزمون دوباره</button>
+    </section>
+    ${page.afterResult ? `<div class="book-copy exam-after"><p class="book-text">${esc(page.afterResult)}</p></div>` : ""}`;
+  }
+
   function bookToEpisode(book) {
     const pages = (book.pages || []).slice().sort((a, b) => Number(a.page) - Number(b.page));
     const images = pages.map((page) => page.image).filter(Boolean);
@@ -211,7 +384,7 @@
       pages,
       challenge: book.challenge || null,
       safety: book.safety || "",
-      closingQuestion: book.closingQuestion || "",       learningGoal: book.learningGoal || "",       comprehensionCheck: book.comprehensionCheck || null,       successCriteria: book.successCriteria || "",       deeperLook: book.deeperLook || "", recap: book.recap || "", readingMinutes: book.readingMinutes || null, readingTimeLabel: book.readingTimeLabel || "", challengeMinutes: book.challengeMinutes || null, parentNote: book.parentNote || "",
+      closingQuestion: book.closingQuestion || "",       learningGoal: book.learningGoal || "",       comprehensionCheck: book.comprehensionCheck || null,       successCriteria: book.successCriteria || "",       deeperLook: book.deeperLook || "", recap: book.recap || "", readingMinutes: book.readingMinutes || null, readingTimeLabel: book.readingTimeLabel || "", challengeMinutes: book.challengeMinutes || null, parentNote: book.parentNote || "", examRule: book.examRule || "", badges: Array.isArray(book.badges) ? book.badges : [],
       ageRange: book.ageRange || "",
       source: "episode-01.json",
     };
@@ -374,7 +547,18 @@
           history.replaceState(null, "", "#/episode/" + episode.id);
         }
         if (episode.book && Array.isArray(episode.pages) && episode.pages.length) {
-          state.book = { episodeId: episode.id, page: getSavedBookPage(episode), finished: false };
+          ensureExam(episode);
+          let startPage = getSavedBookPage(episode);
+          if (isExamEpisode(episode) && startPage >= episode.pages.length && !examComplete(episode)) {
+            startPage = firstUnansweredPage(episode);
+          }
+          if (isExamEpisode(episode) && examComplete(episode) && state.exam && !state.exam.completedAt) {
+            state.exam.completedAt = new Date().toISOString();
+            state.exam.score = examScore(episode);
+            saveExamAttempt();
+            recordBestBadge(episode, state.exam.score);
+          }
+          state.book = { episodeId: episode.id, page: startPage, finished: false };
           view.innerHTML = renderBookEpisode(episode);
         } else {
           state.book = null;
@@ -488,6 +672,7 @@
           </div>
           <div class="progress-card__side">
             ${sideHTML}
+            ${profileBadgeHTML()}
           </div>
         </section>
 
@@ -723,7 +908,7 @@
       </div>`;
   }
 
-  function episodeIntroHTML(episode) { const cm = episode.challengeMinutes || {}; const times = [episode.readingTimeLabel || (episode.readingMinutes ? `خواندن: حدود ${toFa(episode.readingMinutes)} دقیقه` : ""), cm.level1 ? `چالش سطح ۱: ${toFa(cm.level1)}${String(cm.level1).includes("دقیقه") ? "" : " دقیقه"}` : "", cm.level2 ? `چالش سطح ۲: ${toFa(cm.level2)}${String(cm.level2).includes("دقیقه") ? "" : " دقیقه"}` : ""].filter(Boolean); return `${episode.recap ? `<section class="book-extra book-extra--recap"><h3>یادآوری</h3><p>${esc(episode.recap)}</p></section>` : ""}${times.length ? `<p class="book-times">${times.map((t) => esc(t)).join(" • ")}</p>` : ""}`; } function learningSectionsHTML(episode) { const check = episode.comprehensionCheck || {}; const section = (title, body) => body ? `<section class="book-extra book-extra--learning"><h3>${title}</h3>${body}</section>` : ""; return [section("هدف یادگیری", episode.learningGoal ? `<p>${esc(episode.learningGoal)}</p>` : ""), section("سنجش فهم", check.question ? `<p>${esc(check.question)}</p>${check.answer ? `<details class="learning-answer"><summary>نمایش پاسخ</summary><p>${esc(check.answer)}</p></details>` : ""}` : ""), section("معیار موفقیت", episode.successCriteria ? `<p>${esc(episode.successCriteria)}</p>` : ""), section("عمیق‌تر ببین", episode.deeperLook ? `<p>${esc(episode.deeperLook)}</p>` : ""), section("نکته برای والدین", episode.parentNote ? `<p>${esc(episode.parentNote)}</p>` : "")].join(""); }  function bookPageHTML(episode, pageNum, finished) {
+  function episodeIntroHTML(episode) { const cm = episode.challengeMinutes || {}; const times = [episode.readingTimeLabel || (episode.readingMinutes ? `خواندن: حدود ${toFa(episode.readingMinutes)} دقیقه` : ""), cm.level1 ? `چالش سطح ۱: ${toFa(cm.level1)}${String(cm.level1).includes("دقیقه") ? "" : " دقیقه"}` : "", cm.level2 ? `چالش سطح ۲: ${toFa(cm.level2)}${String(cm.level2).includes("دقیقه") ? "" : " دقیقه"}` : ""].filter(Boolean); return `${episode.recap ? `<section class="book-extra book-extra--recap"><h3>یادآوری</h3><p>${esc(episode.recap)}</p></section>` : ""}${episode.examRule ? `<section class="book-extra book-extra--exam-rule"><h3>🧭 قانون آزمون</h3><p>${esc(episode.examRule)}</p></section>` : ""}${times.length ? `<p class="book-times">${times.map((t) => esc(t)).join(" • ")}</p>` : ""}`; } function learningSectionsHTML(episode) { const check = episode.comprehensionCheck || {}; const section = (title, body) => body ? `<section class="book-extra book-extra--learning"><h3>${title}</h3>${body}</section>` : ""; return [section("هدف یادگیری", episode.learningGoal ? `<p>${esc(episode.learningGoal)}</p>` : ""), section("سنجش فهم", check.question ? `<p>${esc(check.question)}</p>${check.answer ? `<details class="learning-answer"><summary>نمایش پاسخ</summary><p>${esc(check.answer)}</p></details>` : ""}` : ""), section("معیار موفقیت", episode.successCriteria ? `<p>${esc(episode.successCriteria)}</p>` : ""), section("عمیق‌تر ببین", episode.deeperLook ? `<p>${esc(episode.deeperLook)}</p>` : ""), section("نکته برای والدین", episode.parentNote ? `<p>${esc(episode.parentNote)}</p>` : "")].join(""); }  function bookPageHTML(episode, pageNum, finished) {
     const pages = episode.pages || [];
     const total = pages.length;
     const isRead = state.read.has(episode.id);
@@ -777,6 +962,9 @@
     const percent = total ? Math.round((current / total) * 100) : 0;
     const isFirst = current <= 1;
     const isLast = current >= total;
+    const examIndex = page.exam ? examQuestions(episode).findIndex((item) => item.page === page.page) : -1;
+    const examAnswered = !page.exam || (state.exam && state.exam.answers[examIndex] !== null);
+    const examDone = !isExamEpisode(episode) || examComplete(episode);
     return `
       ${current <= 1 ? episodeIntroHTML(episode) : ""}<article class="book-sheet">
         <div class="book-progress">
@@ -790,20 +978,22 @@
           <h2 class="book-page-title">${esc(page.title)}</h2>
           <p class="book-text">${esc(page.text)}</p>
         </div>
+        ${page.exam ? examQuestionHTML(episode, page) : ""}
+        ${isExamEpisode(episode) && isLast ? examResultHTML(episode, page) : ""}
         <div class="book-controls">
           <button class="btn btn--ghost" type="button" data-book-prev ${isFirst ? "disabled" : ""}>${ICONS.arrow}<span>صفحهٔ قبل</span></button>
           <span class="book-page-num">${toFa(current)} از ${toFa(total)}</span>
           ${
             isLast
-              ? `<button class="btn btn--gold" type="button" data-book-finish>پایان کتاب و چالش‌ها ${ICONS.arrow}</button>`
-              : `<button class="btn btn--primary" type="button" data-book-next>صفحهٔ بعد ${ICONS.arrow}</button>`
+              ? `<button class="btn btn--gold" type="button" data-book-finish ${examDone ? "" : "disabled"}>${isExamEpisode(episode) ? "پایان فصل و چالش‌ها" : "پایان کتاب و چالش‌ها"} ${ICONS.arrow}</button>`
+              : `<button class="btn btn--primary" type="button" data-book-next ${examAnswered ? "" : "disabled"}>${page.exam && current === total - 1 ? "دیدن نتیجه و نشان" : "صفحهٔ بعد"} ${ICONS.arrow}</button>`
           }
         </div>
         ${isRead ? `<div class="book-read-note">${ICONS.check} این قسمت را خوانده‌ای</div>` : ""}
       </article>`;
   }
 
-  function updateBookView(episode) {
+  function updateBookView(episode, options = {}) {
     const host = document.getElementById("book-reader");
     if (!host || !state.book) return;
     host.innerHTML = bookPageHTML(episode, state.book.page, state.book.finished);
@@ -814,7 +1004,7 @@
         `<span class="status-pill status-pill--read book-head__read">${ICONS.check} خوانده‌ای</span>`
       );
     }
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (options.scroll !== false) window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function markBookRead(episode) {
@@ -998,6 +1188,7 @@
           <section class="panel">
             <h2 class="panel__title">${ICONS.chart} پیشرفت مطالعه</h2>
             <p class="panel__text">${toFa(readCount)} از ${toFa(total)} قسمت خوانده شده است.${available < total ? ` (${toFa(available)} قسمت تاکنون از کانال منتشر شده)` : ""}</p>
+            ${profileBadgeHTML()}
             <div class="panel-actions">
               <button class="btn btn--danger btn--sm" type="button" data-reset-progress>بازنشانی پیشرفت</button>
             </div>
@@ -1050,8 +1241,50 @@
 
   /* ---------- رویدادها ---------- */
 
+  function injectExamStyles() {
+    if (document.getElementById("robo-exam-styles")) return;
+    const style = document.createElement("style");
+    style.id = "robo-exam-styles";
+    style.textContent = `
+      .book-extra--exam-rule{background:linear-gradient(160deg,rgba(255,209,92,.14),rgba(39,224,208,.07));border-color:rgba(255,209,92,.35)}
+      .exam-box{margin-top:18px;padding:18px;border-radius:22px;background:linear-gradient(160deg,rgba(123,77,255,.16),rgba(39,224,208,.06));border:1px solid rgba(174,239,255,.25)}
+      .exam-box__kicker{margin:0 0 6px;font-size:.82rem;font-weight:900;color:var(--gold)}
+      .exam-box__question{margin:0 0 14px;font-size:1.08rem;line-height:2}
+      .exam-options{display:grid;gap:10px}
+      .exam-option{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:right;font:inherit;line-height:2;color:var(--text);background:rgba(255,255,255,.055);border:1.5px solid var(--line);border-radius:16px;padding:12px 14px;transition:border-color .15s,background .15s,transform .15s}
+      .exam-option:hover:not(:disabled){border-color:rgba(39,224,208,.65);transform:translateY(-1px)}
+      .exam-option.is-selected{background:rgba(39,224,208,.16);border-color:var(--turquoise);box-shadow:0 0 0 3px rgba(39,224,208,.16)}
+      .exam-option:disabled{cursor:default;opacity:.82}
+      .exam-option.is-selected:disabled{opacity:1}
+      .exam-option__letter{flex:none;display:grid;place-items:center;width:30px;height:30px;margin-top:4px;border-radius:50%;font-weight:900;color:#06251a;background:linear-gradient(145deg,var(--gold),var(--turquoise))}
+      .exam-box__hint{margin:12px 0 0;font-size:.84rem;color:var(--muted)}
+      .exam-result{text-align:right}
+      .exam-result__score{font-size:1.05rem;margin:0 0 12px}.exam-result__score strong{color:var(--gold);font-size:1.3rem}
+      .exam-badge{display:flex;gap:14px;align-items:center;padding:16px;border-radius:20px;background:rgba(255,209,92,.1);border:1px solid rgba(255,209,92,.4)}
+      .exam-badge__emoji{font-size:3rem;line-height:1}.exam-badge__label{margin:0;color:var(--gold);font-weight:900;font-size:.82rem}
+      .exam-badge h3{margin:0;font-size:1.35rem}.exam-badge p{margin:0;color:var(--muted);line-height:2}
+      .exam-result__best,.exam-result__perfect{color:#a6f5cd;font-weight:800;line-height:2}
+      .exam-review{margin-top:16px;display:grid;gap:10px}.exam-review h4{margin:0;color:var(--gold)}
+      .exam-review__item{padding:13px 15px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+      .exam-review__item p{margin:4px 0;line-height:2}.exam-review__item span{color:var(--turquoise);font-weight:800;font-size:.85rem}
+      .exam-review__note{color:var(--muted)}
+      .exam-result [data-exam-retake]{margin-top:16px}.exam-after{margin-top:18px}
+      .profile-badge{display:flex;gap:12px;align-items:center;margin-top:6px;padding:13px 15px;border-radius:18px;background:linear-gradient(160deg,rgba(255,209,92,.13),rgba(39,224,208,.07));border:1px solid rgba(255,209,92,.35)}
+      .profile-badge__emoji{font-size:2rem;line-height:1}.profile-badge div{flex:1;display:flex;flex-direction:column}
+      .profile-badge strong{line-height:1.7}.profile-badge span{color:var(--muted);font-size:.82rem;line-height:1.9}
+      @media(max-width:640px){.exam-box{padding:14px}.exam-badge{align-items:flex-start}.exam-badge__emoji{font-size:2.4rem}.profile-badge{flex-wrap:wrap}}
+    `;
+    document.head.appendChild(style);
+  }
+
   function bindEvents() {
+    injectExamStyles();
     window.addEventListener("hashchange", renderRoute);
+    window.addEventListener("robo-auth-change", () => {
+      if (state.loading || state.error) return;
+      loadBestBadge();
+      renderRoute();
+    });
 
     window.addEventListener("online", () => {
       updateOfflineUI();
@@ -1097,6 +1330,47 @@
         return;
       }
 
+      const examOption = target.closest("[data-exam-option]");
+      if (examOption && state.book) {
+        const episode = getEpisode(state.book.episodeId);
+        if (!episode || !isExamEpisode(episode)) return;
+        const attempt = ensureExam(episode);
+        const questions = examQuestions(episode);
+        const index = questions.findIndex((item) => item.page === Number(examOption.dataset.examPage));
+        const option = Number(examOption.dataset.examOption);
+        if (index < 0 || attempt.locked[index] || !(option >= 0 && option <= 3)) return;
+        attempt.answers[index] = option;
+        attempt.completedAt = null;
+        attempt.score = null;
+        saveExamAttempt();
+        updateBookView(episode, { scroll: false });
+        return;
+      }
+
+      if (target.closest("[data-exam-retake]") && state.book) {
+        const episode = getEpisode(state.book.episodeId);
+        if (!episode || !isExamEpisode(episode)) return;
+        state.exam = blankAttempt(examQuestions(episode).length);
+        state.examOwner = examOwner();
+        saveExamAttempt();
+        state.book.finished = false;
+        state.book.page = 1;
+        saveBookPage(episode, 1);
+        updateBookView(episode);
+        return;
+      }
+
+      const examGoto = target.closest("[data-exam-goto]");
+      if (examGoto && state.book) {
+        const episode = getEpisode(state.book.episodeId);
+        if (!episode) return;
+        state.book.finished = false;
+        state.book.page = Number(examGoto.dataset.examGoto) || firstUnansweredPage(episode);
+        saveBookPage(episode, state.book.page);
+        updateBookView(episode);
+        return;
+      }
+
       const bookPrev = target.closest("[data-book-prev]");
       if (bookPrev && state.book) {
         const episode = getEpisode(state.book.episodeId);
@@ -1116,6 +1390,23 @@
       if (bookNext && state.book) {
         const episode = getEpisode(state.book.episodeId);
         if (!episode) return;
+        if (isExamEpisode(episode)) {
+          const attempt = ensureExam(episode);
+          const questions = examQuestions(episode);
+          const index = questions.findIndex((item) => item.page === state.book.page);
+          if (index >= 0) {
+            if (attempt.answers[index] === null) { showToast("اول یک گزینه را انتخاب کن 🧭"); return; }
+            attempt.locked[index] = true;
+            if (examComplete(episode)) {
+              attempt.completedAt = new Date().toISOString();
+              attempt.score = examScore(episode);
+              saveExamAttempt();
+              recordBestBadge(episode, attempt.score);
+            } else {
+              saveExamAttempt();
+            }
+          }
+        }
         state.book.page = Math.min((episode.pages || []).length, state.book.page + 1);
         saveBookPage(episode, state.book.page);
         updateBookView(episode);
@@ -1126,6 +1417,13 @@
       if (bookFinish && state.book) {
         const episode = getEpisode(state.book.episodeId);
         if (!episode) return;
+        if (isExamEpisode(episode) && !examComplete(episode)) {
+          state.book.page = firstUnansweredPage(episode);
+          saveBookPage(episode, state.book.page);
+          updateBookView(episode);
+          showToast("برای پایان فصل، هر ۹ سؤال را پاسخ بده 🧭");
+          return;
+        }
         state.book.finished = true;
         state.book.page = (episode.pages || []).length;
         saveBookPage(episode, state.book.page);
@@ -1138,6 +1436,11 @@
       if (bookRestart && state.book) {
         const episode = getEpisode(state.book.episodeId);
         if (!episode) return;
+        if (isExamEpisode(episode)) {
+          state.exam = blankAttempt(examQuestions(episode).length);
+          state.examOwner = examOwner();
+          saveExamAttempt();
+        }
         state.book.finished = false;
         state.book.page = 1;
         saveBookPage(episode, state.book.page);

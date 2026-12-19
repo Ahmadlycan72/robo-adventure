@@ -38,16 +38,34 @@
       expires_at: data.expires_at || (Math.floor(Date.now() / 1000) + (data.expires_in || 3600)),
       username: username || (data.user && data.user.user_metadata && data.user.user_metadata.username) ||
         (data.user && data.user.email ? data.user.email.split('@')[0] : ''),
-      user_id: data.user ? data.user.id : ''
+      user_id: data.user ? data.user.id : '',
+      badge: (data.user && data.user.user_metadata && data.user.user_metadata.season1_badge) ||
+        (session && session.username === (username || (data.user && data.user.user_metadata && data.user.user_metadata.username)) ? session.badge : null) || null
     };
     try { localStorage.setItem(STORE_KEY, JSON.stringify(session)); } catch {}
     renderAccount();
+    window.dispatchEvent(new CustomEvent('robo-auth-change'));
     return session;
   }
   function clearSession() {
     session = null;
     try { localStorage.removeItem(STORE_KEY); } catch {}
     renderAccount();
+    window.dispatchEvent(new CustomEvent('robo-auth-change'));
+  }
+
+  async function recordSeasonBadge(badge) {
+    if (!session || !session.access_token || !badge || !Number.isInteger(badge.bestScore)) return null;
+    if (session.badge && Number.isInteger(session.badge.bestScore) && session.badge.bestScore >= badge.bestScore) return session.badge;
+    const data = await authFetch('/user', {
+      method: 'PUT', token: session.access_token,
+      body: { data: { username: session.username, season1_badge: badge } }
+    });
+    session.badge = (data && data.user_metadata && data.user_metadata.season1_badge) || badge;
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(session)); } catch {}
+    renderAccount();
+    window.dispatchEvent(new CustomEvent('robo-auth-change'));
+    return session.badge;
   }
 
   async function authFetch(path, { method = 'POST', body, token } = {}) {
@@ -245,8 +263,8 @@
     if (session && session.username) {
       const chip = document.createElement('span');
       chip.className = 'robo-auth__user';
-      chip.title = session.username;
-      chip.textContent = '🤖 ' + session.username;
+      chip.title = session.username + (session.badge && session.badge.name ? ' • ' + session.badge.name : '');
+      chip.textContent = '🤖 ' + session.username + (session.badge && session.badge.emoji ? ' ' + session.badge.emoji : '');
       const out = document.createElement('button');
       out.type = 'button';
       out.className = 'robo-auth__out';
@@ -318,6 +336,8 @@
   window.RoboAuth = {
     get username() { return session ? session.username : null; },
     get session() { return session; },
+    get badge() { return session ? session.badge : null; },
+    recordSeasonBadge,
     signOut
   };
 
