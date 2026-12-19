@@ -6,9 +6,9 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.18.0";
+  const APP_VERSION = "1.19.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v33";
+  const CONTENT_CACHE = "robo-content-v34";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -18,7 +18,7 @@
     legacyBook: "robo:book-cache",
     bookProgress: "robo:book-progress",
     completed: "robo:reached-last-page:v1",
-    review: "robo:review-mode",
+    review: "robo:review-mode:v2",
     parent: "robo:parent-unlocked",
     examAttempt: "robo:season1-exam-attempt:v1",
     examBadge: "robo:season1-exam-badge:v1",
@@ -202,23 +202,115 @@
 
   /* ---------- قانون پله‌پله: قسمت بعدی فقط با رسیدن به صفحهٔ آخر قسمت قبلی باز می‌شود ---------- */
 
-  /* حالت بررسی احمد: ?review=1 در آدرس (قبل از # یا بعد از مسیر) همهٔ قسمت‌ها را
-     فقط در همان نشست مرورگر باز می‌کند؛ هیچ نشانهٔ عمومی ندارد. ?review=0 آن را می‌بندد. */
+  /* حالت بررسی احمد (قدم اول امنیت، ۲۰۲۶-۱۲-۱۹): ?review=1 دیگر هیچ اثری ندارد.
+     ورود فقط با کد مخصوص احمد در پارامتر ?review=<code> ممکن است؛ خود کد در
+     فایل‌ها نیست و فقط هش SHA-256 آن اینجا ذخیره شده است. کد درست فقط در
+     sessionStorage همان نشست مرورگر می‌ماند و در هر بارگذاری دوباره با هش
+     سنجیده می‌شود؛ ?review=0 حالت بررسی را می‌بندد. پارامتر review بعد از
+     خواندن از نشانی پاک می‌شود تا کد در آدرس نماند. */
+  const REVIEW_CODE_HASH = "8832d32c9d772c7749e540871abd89df60acad315ffbc71b1a1b474545d3bcc9";
+
+  function sha256Hex(input) {
+    const K = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+    const bytes = new TextEncoder().encode(String(input));
+    const bitLength = bytes.length * 8;
+    const paddedLength = (((bytes.length + 9 + 63) >> 6) << 6);
+    const padded = new Uint8Array(paddedLength);
+    padded.set(bytes);
+    padded[bytes.length] = 0x80;
+    const view = new DataView(padded.buffer);
+    view.setUint32(paddedLength - 4, bitLength >>> 0);
+    view.setUint32(paddedLength - 8, Math.floor(bitLength / 4294967296));
+    let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+    let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+    const w = new Uint32Array(64);
+    const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+    for (let chunk = 0; chunk < paddedLength; chunk += 64) {
+      for (let i = 0; i < 16; i++) w[i] = view.getUint32(chunk + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const s0 = (rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3)) >>> 0;
+        const s1 = (rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10)) >>> 0;
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+      for (let i = 0; i < 64; i++) {
+        const s1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+        const ch = ((e & f) ^ (~e & g)) >>> 0;
+        const temp1 = (h + s1 + ch + K[i] + w[i]) >>> 0;
+        const s0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+        const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+        const temp2 = (s0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + temp1) >>> 0;
+        d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+      }
+      h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+      h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+    }
+    return [h0, h1, h2, h3, h4, h5, h6, h7]
+      .map((value) => value.toString(16).padStart(8, "0"))
+      .join("");
+  }
+
+  function isValidReviewCode(code) {
+    return typeof code === "string" && code.length > 0 && sha256Hex(code) === REVIEW_CODE_HASH;
+  }
+
+  function cleanReviewParam() {
+    try {
+      const url = new URL(window.location.href);
+      let changed = false;
+      if (url.searchParams.has("review")) {
+        url.searchParams.delete("review");
+        changed = true;
+      }
+      if (/[?&]review=/.test(url.hash)) {
+        url.hash = url.hash.replace(/([?&])review=[^&#]*&?/g, "$1").replace(/[?&]$/, "");
+        changed = true;
+      }
+      if (changed) window.history.replaceState(null, "", url.toString());
+    } catch (error) {
+      /* نادیده بگیر */
+    }
+  }
+
   function detectReviewMode() {
     try {
       const sources = [window.location.search || "", window.location.hash || ""];
       for (const source of sources) {
-        const match = source.match(/[?&]review=(0|1)(?:&|$)/);
+        const match = source.match(/[?&]review=([^&#]*)/);
         if (match) {
-          if (match[1] === "1") sessionSet(KEYS.review, "1");
-          else sessionRemove(KEYS.review);
-          return match[1] === "1";
+          let value = match[1];
+          try { value = decodeURIComponent(value); } catch (error) { /* همان مقدار خام */ }
+          cleanReviewParam();
+          if (value === "0") {
+            sessionRemove(KEYS.review);
+            return false;
+          }
+          if (isValidReviewCode(value)) {
+            sessionSet(KEYS.review, value);
+            return true;
+          }
+          /* کد غلط (از جمله ?review=1) حالت بررسی را باز نمی‌کند و نشست قبلی را هم می‌بندد. */
+          sessionRemove(KEYS.review);
+          return false;
         }
       }
     } catch (error) {
       /* نادیده بگیر */
     }
-    return sessionGet(KEYS.review) === "1";
+    const saved = sessionGet(KEYS.review);
+    if (isValidReviewCode(saved)) return true;
+    if (saved !== null) sessionRemove(KEYS.review);
+    return false;
   }
 
   function episodeNumber(episode) {
@@ -262,7 +354,7 @@
         قسمت‌های ۱ و ۲ رایگان‌اند. فعلاً FREE_EPISODE_MAX=999 و غیرفعال است.
      ۲) قانون پله‌پله: برای خریدار فصل (و در قسمت‌های رایگان برای همه)؛
         رسیدن به صفحهٔ آخر قسمت N قسمت N+1 را باز می‌کند.
-     اولویت نمایش با قفل خرید است. حالت بررسی احمد (?review=1) هر دو را باز می‌کند. */
+     اولویت نمایش با قفل خرید است. حالت بررسی احمد با کد مخصوص هر دو را باز می‌کند. */
   function isPurchaseLocked(episode) {
     const number = episodeNumber(episode);
     const access = window.RoboAccess;
