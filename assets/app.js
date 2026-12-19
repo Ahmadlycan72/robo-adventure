@@ -6,10 +6,10 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.12.0";
+  const APP_VERSION = "1.13.0";
   const DATA_URL = "data/episodes.json";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v27";
+  const CONTENT_CACHE = "robo-content-v28";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -199,10 +199,10 @@
 
   /* ---------- آزمون پایانی فصل اول و نشان جزیره‌ای ---------- */
   const DEFAULT_BADGES = [
-    { id: "conqueror", minScore: 9, maxScore: 9, emoji: "🏝️", name: "فاتح جزیره‌های شناور", description: "همهٔ ایستگاه‌های فصل اول را با موفقیت گذراندی و برای شهر سازنده‌ها آماده‌ای." },
-    { id: "map-reader", minScore: 7, maxScore: 8, emoji: "🗺️", name: "نقشه‌خوان جزیره‌ها", description: "راه جزیره‌ها را خوب می‌شناسی؛ نکته‌های مرور را ببین تا نشان بعدی را بگیری." },
-    { id: "traveler", minScore: 5, maxScore: 6, emoji: "🧭", name: "مسافر جزیره‌ها", description: "سفرت در فصل اول خوب پیش رفته است؛ چند ایستگاه را مرور کن و دوباره تلاش کن." },
-    { id: "newcomer", minScore: 0, maxScore: 4, emoji: "🌱", name: "تازه‌وارد جزیره‌ها", description: "سفر تازه شروع شده است؛ قسمت‌های پیشنهادشده را مرور کن و هر وقت آماده بودی دوباره آزمون بده." },
+    { id: "conqueror", minScore: 9, maxScore: 9, emoji: "🏝️", image: "assets/badges/badge-conqueror.webp", percentLabel: "۱۰۰٪", name: "فاتح جزیره‌های شناور", description: "همهٔ ایستگاه‌های فصل اول را با موفقیت گذراندی و برای شهر سازنده‌ها آماده‌ای." },
+    { id: "map-reader", minScore: 7, maxScore: 8, emoji: "🗺️", image: "assets/badges/badge-map-reader.webp", percentLabel: "۷۸ تا ۸۹٪", name: "نقشه‌خوان جزیره‌ها", description: "راه جزیره‌ها را خوب می‌شناسی؛ نکته‌های مرور را ببین تا نشان بعدی را بگیری." },
+    { id: "traveler", minScore: 5, maxScore: 6, emoji: "🧭", image: "assets/badges/badge-traveler.webp", percentLabel: "۵۶ تا ۶۷٪", name: "مسافر جزیره‌ها", description: "سفرت در فصل اول خوب پیش رفته است؛ چند ایستگاه را مرور کن و دوباره تلاش کن." },
+    { id: "newcomer", minScore: 0, maxScore: 4, emoji: "🌱", image: "assets/badges/badge-newcomer.webp", percentLabel: "۰ تا ۴۴٪", name: "تازه‌وارد جزیره‌ها", description: "سفر تازه شروع شده است؛ قسمت‌های پیشنهادشده را مرور کن و هر وقت آماده بودی دوباره آزمون بده." },
   ];
 
   function examQuestions(episode) {
@@ -272,8 +272,12 @@
     return index >= 0 ? examQuestions(episode)[index].page : (episode.pages || []).length;
   }
   function badgeForScore(episode, score) {
-    const badges = episode && Array.isArray(episode.badges) && episode.badges.length ? episode.badges : DEFAULT_BADGES;
+    const source = episode && Array.isArray(episode.badges) && episode.badges.length ? episode.badges : DEFAULT_BADGES;
+    const badges = source.map((badge) => ({ ...(badgeById(badge.id) || {}), ...badge, image: badge.image || (badgeById(badge.id) || {}).image, percentLabel: badge.percentLabel || (badgeById(badge.id) || {}).percentLabel }));
     return badges.find((badge) => score >= badge.minScore && score <= badge.maxScore) || badges[badges.length - 1];
+  }
+  function badgePercent(score, total) {
+    return total ? Math.round((score / total) * 100) : 0;
   }
   function badgeById(id) {
     return DEFAULT_BADGES.find((badge) => badge.id === id) || null;
@@ -322,10 +326,11 @@
   function profileBadgeHTML() {
     const best = loadBestBadge();
     if (!best) {
-      return `<div class="profile-badge profile-badge--empty"><span class="profile-badge__emoji" aria-hidden="true">🏝️</span><div><strong>نشان جزیره‌ای فصل اول</strong><span>هنوز نشان نگرفته‌ای؛ در قسمت ۲۰ آزمون بده.</span></div><a class="btn btn--gold btn--sm" href="#/episode/ep20">آزمون قسمت ۲۰</a></div>`;
+      return `<div class="badge-ticket badge-ticket--empty"><div class="badge-ticket__medallion badge-ticket__medallion--empty" aria-hidden="true">⭐</div><div class="badge-ticket__main"><p class="badge-ticket__label">نشان افتخار فصل اول</p><strong>هنوز نشان نگرفته‌ای</strong><span>در قسمت ۲۰ آزمون بده تا گردن‌آویز افتخارت روی این بلیط بنشیند.</span><a class="btn btn--gold btn--sm" href="#/episode/ep20">آزمون قسمت ۲۰</a></div><div class="badge-ticket__stub"><span>درصد پاسخ</span><strong>؟٪</strong><span>۹ سؤال</span></div></div>`;
     }
     const date = formatBadgeDate(best.earnedAt);
-    return `<div class="profile-badge"><span class="profile-badge__emoji" aria-hidden="true">${esc(best.badge.emoji)}</span><div><strong>${esc(best.badge.name)}</strong><span>بهترین نتیجه: ${toFa(best.bestScore)} از ${toFa(9)}${date ? " • " + esc(date) : ""}</span></div><a class="btn btn--gold btn--sm" href="#/episode/ep20">آزمون دوباره</a></div>`;
+    const percent = badgePercent(best.bestScore, 9);
+    return `<div class="badge-ticket"><img class="badge-ticket__medallion" src="${esc(best.badge.image)}" alt="گردن‌آویز نشان ${esc(best.badge.name)}" loading="lazy" /><div class="badge-ticket__main"><p class="badge-ticket__label">نشان افتخار فصل اول</p><strong>${esc(best.badge.name)}</strong><span>${esc(best.badge.description)}</span><a class="btn btn--gold btn--sm" href="#/episode/ep20">آزمون دوباره</a></div><div class="badge-ticket__stub"><span>درصد پاسخ</span><strong>${toFa(percent)}٪</strong><span>${toFa(best.bestScore)} از ${toFa(9)}</span>${date ? `<span>${esc(date)}</span>` : ""}</div></div>`;
   }
   function examQuestionHTML(episode, page) {
     const attempt = ensureExam(episode);
@@ -358,7 +363,7 @@
       : `<p class="exam-result__perfect">🎉 همهٔ ایستگاه‌ها را درست گذراندی!</p>`;
     return `<section class="exam-box exam-result" aria-label="نتیجهٔ آزمون فصل اول">
       <p class="exam-result__score">نتیجهٔ تو: <strong>${toFa(score)} از ${toFa(questions.length)}</strong></p>
-      <div class="exam-badge"><span class="exam-badge__emoji" aria-hidden="true">${esc(badge.emoji)}</span><div><p class="exam-badge__label">نشان تو</p><h3>${esc(badge.name)}</h3><p>${esc(badge.description)}</p></div></div>
+      <div class="exam-badge"><img class="exam-badge__medallion" src="${esc(badge.image)}" alt="گردن‌آویز نشان ${esc(badge.name)}" /><div><p class="exam-badge__label">نشان افتخار تو • ${toFa(badgePercent(score, questions.length))}٪ پاسخ درست</p><h3>${esc(badge.name)}</h3><p>${esc(badge.description)}</p></div></div>
       ${best && best.bestScore > score ? `<p class="exam-result__best">بهترین نشان پروفایلت همچنان ${esc(best.badge.emoji)} ${esc(best.badge.name)} با ${toFa(best.bestScore)} از ${toFa(questions.length)} است.</p>` : `<p class="exam-result__best">این نشان در پروفایلت در اپ روبو نمایش داده می‌شود.</p>`}
       ${reviewHTML}
       <button class="btn btn--soft" type="button" data-exam-retake>آزمون دوباره</button>
@@ -1269,10 +1274,22 @@
       .exam-review__item p{margin:4px 0;line-height:2}.exam-review__item span{color:var(--turquoise);font-weight:800;font-size:.85rem}
       .exam-review__note{color:var(--muted)}
       .exam-result [data-exam-retake]{margin-top:16px}.exam-after{margin-top:18px}
-      .profile-badge{display:flex;gap:12px;align-items:center;margin-top:6px;padding:13px 15px;border-radius:18px;background:linear-gradient(160deg,rgba(255,209,92,.13),rgba(39,224,208,.07));border:1px solid rgba(255,209,92,.35)}
-      .profile-badge__emoji{font-size:2rem;line-height:1}.profile-badge div{flex:1;display:flex;flex-direction:column}
-      .profile-badge strong{line-height:1.7}.profile-badge span{color:var(--muted);font-size:.82rem;line-height:1.9}
-      @media(max-width:640px){.exam-box{padding:14px}.exam-badge{align-items:flex-start}.exam-badge__emoji{font-size:2.4rem}.profile-badge{flex-wrap:wrap}}
+      .exam-badge__medallion{flex:none;width:128px;height:160px;object-fit:cover;border-radius:18px;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+      .badge-ticket{position:relative;display:flex;gap:16px;align-items:stretch;margin-top:14px;padding:16px;border-radius:24px;color:#3a2400;background:linear-gradient(135deg,#ffe08a,#ffc93c 55%,#f5a623);box-shadow:0 16px 38px rgba(245,166,35,.28);overflow:hidden}
+      .badge-ticket::before,.badge-ticket::after{content:"";position:absolute;left:118px;width:28px;height:28px;border-radius:50%;background:#14102e}
+      .badge-ticket::before{top:-14px}.badge-ticket::after{bottom:-14px}
+      .badge-ticket__medallion{flex:none;width:132px;height:165px;object-fit:cover;border-radius:18px;box-shadow:0 12px 28px rgba(58,36,0,.4)}
+      .badge-ticket__medallion--empty{display:grid;place-items:center;font-size:3rem;background:rgba(58,36,0,.14);border:2px dashed rgba(58,36,0,.4);box-shadow:none}
+      .badge-ticket__main{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+      .badge-ticket__label{margin:0;font-size:.8rem;font-weight:900;opacity:.75}
+      .badge-ticket__main strong{font-size:1.3rem;line-height:1.6}
+      .badge-ticket__main span{line-height:1.9;font-size:.9rem}
+      .badge-ticket__main .btn{margin-top:auto;background:#3a2400;color:#ffe08a;border-color:#3a2400}
+      .badge-ticket__stub{flex:none;width:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;border-right:2px dashed rgba(58,36,0,.45);padding-right:14px}
+      .badge-ticket__stub span{font-size:.8rem;font-weight:800;opacity:.8}
+      .badge-ticket__stub strong{font-size:1.9rem;line-height:1.3}
+      .badge-ticket--empty{filter:saturate(.55)}
+      @media(max-width:640px){.exam-box{padding:14px}.exam-badge{align-items:flex-start}.exam-badge__emoji{font-size:2.4rem}.exam-badge__medallion{width:92px;height:115px}.badge-ticket{flex-wrap:wrap}.badge-ticket::before,.badge-ticket::after{display:none}.badge-ticket__medallion{width:104px;height:130px}.badge-ticket__stub{width:100%;flex-direction:row;gap:10px;border-right:0;border-top:2px dashed rgba(58,36,0,.45);padding:10px 0 0}.badge-ticket__stub strong{font-size:1.4rem}}
     `;
     document.head.appendChild(style);
   }
