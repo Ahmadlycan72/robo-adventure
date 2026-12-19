@@ -3,8 +3,8 @@
   "title": "هزارتوی صفر و یک",
   "subtitle": "هوش مصنوعی در مدرسه یعنی کمک برای یادگرفتن، نه فکرکردن به جای من",
   "ageRange": "10-15",
-  "readingMinutes": "6",
-  "readingMinutesLabel": "حدود ۶ دقیقه",
+  "readingMinutes": 10,
+  "readingMinutesLabel": "حدود ۱۰ دقیقه",
   "challengeMinutes": {
     "level1": "۱۵ دقیقه",
     "level2": "۳۰ دقیقه"
