@@ -3,15 +3,15 @@
    پوستهٔ برنامه و محتوای خوانده‌شده را برای مطالعهٔ آفلاین نگه می‌دارد.
    ============================================================ */
 
-const SHELL_CACHE = "robo-shell-v52";
-const CONTENT_CACHE = "robo-content-v41";
+const SHELL_CACHE = "robo-shell-v53";
+const CONTENT_CACHE = "robo-content-v42";
 
 const SHELL = [
   "./",
   "./index.html",
-  "./assets/styles.css?v=21",
+  "./assets/styles.css?v=22",
   "./assets/theme-cinematic.css?v=1",
-  "./assets/app.js?v=51",
+  "./assets/app.js?v=52",
    "./assets/access.js?v=5",
    "./assets/auth.js?v=3",
   "./assets/fonts/Vazirmatn.woff2",
@@ -20,6 +20,18 @@ const SHELL = [
   "./assets/badges/badge-map-reader.webp",
   "./assets/badges/badge-traveler.webp",
   "./assets/badges/badge-newcomer.webp",
+  "./assets/badges/path-01.webp",
+  "./assets/badges/path-02.webp",
+  "./assets/badges/path-03.webp",
+  "./assets/badges/path-04.webp",
+  "./assets/badges/path-05.webp",
+  "./assets/badges/path-06.webp",
+  "./assets/badges/path-07.webp",
+  "./assets/badges/path-08.webp",
+  "./assets/badges/path-09.webp",
+  "./assets/badges/path-10.webp",
+  "./assets/badges/path-11.webp",
+  "./assets/badges/path-12.webp",
   "./assets/robo-mark.webp",
   "./assets/robo-mascot.webp",
   "./assets/robo-world.webp",
