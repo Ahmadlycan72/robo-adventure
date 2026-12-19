@@ -3,15 +3,15 @@
    پوستهٔ برنامه و محتوای خوانده‌شده را برای مطالعهٔ آفلاین نگه می‌دارد.
    ============================================================ */
 
-const SHELL_CACHE = "robo-shell-v49";
-const CONTENT_CACHE = "robo-content-v38";
+const SHELL_CACHE = "robo-shell-v50";
+const CONTENT_CACHE = "robo-content-v39";
 
 const SHELL = [
   "./",
   "./index.html",
   "./assets/styles.css?v=19",
   "./assets/theme-cinematic.css?v=1",
-  "./assets/app.js?v=48",
+  "./assets/app.js?v=49",
    "./assets/access.js?v=5",
    "./assets/auth.js?v=3",
   "./assets/fonts/Vazirmatn.woff2",
