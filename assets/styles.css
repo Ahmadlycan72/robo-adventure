@@ -2649,3 +2649,33 @@ a.is-locked {
 .framework-badge--compact{padding:10px 14px;border-radius:999px}
 .framework-badge--compact .framework-badge__medal,.framework-badge--compact .framework-badge__medal svg{width:44px;height:44px}
 @media (max-width:520px){.framework-badge{align-items:flex-start;padding:14px}.framework-badge__medal,.framework-badge__medal svg{width:58px;height:58px}}
+
+/* ایده‌های تازه روبو: هدف روزانه، آزمایشگاه، نشان‌های میانی، مسیر فصل */
+.trust-pills{display:flex;gap:8px;margin:14px 0 4px}
+.trust-pill{flex:1;text-align:center;padding:11px 4px;border-radius:16px;font-weight:800;font-size:.9rem;background:rgba(39,224,208,.08);border:1px solid rgba(39,224,208,.35);color:var(--text)}
+.robo-card{margin-top:18px;padding:18px;border-radius:24px;background:linear-gradient(160deg,rgba(123,77,255,.14),rgba(39,224,208,.06));border:1px solid rgba(123,77,255,.4);box-shadow:0 10px 28px rgba(0,0,0,.28)}
+.robo-card__title{margin:0 0 10px;font-size:1.15rem}
+.robo-card__muted{color:var(--muted,#c9c4e8);line-height:2}
+.robo-star{color:var(--gold,#ffd15c)}
+.daily-goal__row{display:flex;gap:16px;align-items:center}
+.daily-goal__ring{flex:none;width:92px;height:92px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--gold,#ffd15c) var(--goal,0%),rgba(255,255,255,.12) var(--goal,0%))}
+.daily-goal__ring b{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;background:#171239;font-size:.95rem;text-align:center;padding:4px}
+.daily-goal__body{flex:1;min-width:0;line-height:2}
+.lab-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.lab-card{font-family:inherit;cursor:pointer;min-height:64px;border-radius:18px;padding:14px 8px;font-size:1.05rem;font-weight:800;color:var(--text);background:rgba(255,255,255,.06);border:2px solid rgba(39,224,208,.4)}
+.lab-card:active{transform:scale(.98)}
+.lab-card.is-selected{background:rgba(123,77,255,.45);border-color:var(--gold,#ffd15c)}
+.lab-guess{width:100%;min-height:56px;font-size:1.05rem}
+.lab-result{margin:12px 0 0;padding:14px;border-radius:18px;line-height:2;background:rgba(0,0,0,.25);border:1px dashed rgba(255,209,92,.6)}
+.mid-badges{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;text-align:center}
+.mid-badge{display:grid;gap:2px;padding:12px 3px;border-radius:18px;background:rgba(255,255,255,.05);border:1px solid rgba(255,209,92,.3);font-size:.82rem;line-height:1.8}
+.mid-badge__icon{font-size:1.8rem}
+.mid-badge.is-locked{opacity:.45;filter:grayscale(.6)}
+.mid-badge.is-earned{border-color:var(--gold,#ffd15c);background:rgba(255,209,92,.14)}
+.season-path{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:12px 0}
+.path-node{aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-family:inherit;font-weight:900;font-size:1rem;text-decoration:none;color:var(--text);background:rgba(255,255,255,.06);border:2px solid rgba(39,224,208,.45);cursor:pointer;padding:0}
+.path-node.is-done{background:rgba(39,224,208,.3);border-color:#27e0d0}
+.path-node.is-now{background:rgba(123,77,255,.55);border-color:var(--gold,#ffd15c);box-shadow:0 0 0 5px rgba(255,209,92,.2)}
+.path-node.is-locked{opacity:.5;cursor:not-allowed}
+.path-node.is-purchase-locked{border-color:rgba(232,184,75,.8);color:var(--gold,#e8b84b)}
+@media (max-width:520px){.daily-goal__row{align-items:flex-start}.daily-goal__ring{width:78px;height:78px}.daily-goal__ring b{width:60px;height:60px;font-size:.85rem}.trust-pill{font-size:.82rem}}

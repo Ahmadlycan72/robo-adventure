@@ -6,9 +6,9 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.19.0";
+  const APP_VERSION = "1.20.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v34";
+  const CONTENT_CACHE = "robo-content-v35";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -22,6 +22,8 @@
     parent: "robo:parent-unlocked",
     examAttempt: "robo:season1-exam-attempt:v1",
     examBadge: "robo:season1-exam-badge:v1",
+    dailyGoal: "robo:daily-goal:v1",
+    labDone: "robo:lab-cat-dog-done:v1",
   };
 
   const view = document.getElementById("view");
@@ -858,6 +860,125 @@
       </div>`;
   }
 
+
+  /* ---------- ایده‌های تازه: هدف روزانه، آزمایشگاه، نشان‌های میانی و مسیر ---------- */
+  const labPicks = new Set();
+  const LAB_CARDS = [
+    { kind: "گربه", icon: "🐱", label: "مثال گربه" },
+    { kind: "سگ", icon: "🐶", label: "مثال سگ" },
+    { kind: "گربه", icon: "🐱", label: "مثال گربه" },
+    { kind: "سگ", icon: "🐶", label: "مثال سگ" },
+    { kind: "گربه", icon: "🐱", label: "مثال گربه" },
+    { kind: "سگ", icon: "🐶", label: "مثال سگ" },
+  ];
+  const MID_BADGES = [
+    { at: 1, icon: "🌱", name: "شروع سفر" },
+    { at: 5, icon: "🔎", name: "کارآگاه داده" },
+    { at: 10, icon: "🛡️", name: "نگهبان حریم" },
+    { at: 20, icon: "🏝️", name: "فاتح جزیره‌ها" },
+  ];
+
+  function todayKey() {
+    const now = new Date();
+    return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+  }
+
+  function episodeDone(episode) {
+    return !!episode && (state.completed.has(episode.id) || state.read.has(episode.id));
+  }
+
+  function dailyGoalHTML(episodes) {
+    const next = episodes.find((episode) => !episodeDone(episode)) || null;
+    const labDone = readJSON(KEYS.labDone, "") === todayKey();
+    let goalText;
+    let goalDone = false;
+    let action = "";
+    if (!next) {
+      goalText = "همهٔ ۲۰ قسمت را تمام کرده‌ای؛ امروز آزمایشگاه روبو را انجام بده یا قسمت محبوبت را مرور کن.";
+      goalDone = labDone;
+      action = `<a class="btn btn--gold btn--sm" href="#/season/1">مرور فصل اول ${ICONS.arrow}</a>`;
+    } else if (isEpisodeUnlocked(next)) {
+      goalText = `امروز قسمت ${toFa(next.number)} «${esc(next.title)}» را تمام کن و آزمایشگاه روبو را انجام بده؛ حدود ۲۰ دقیقه.`;
+      goalDone = labDone;
+      action = `<a class="btn btn--gold btn--sm" href="#/episode/${next.id}">شروع قسمت ${toFa(next.number)} ${ICONS.arrow}</a>`;
+    } else {
+      goalText = `قسمت بعدی «${esc(next.title)}» است؛ ${esc(lockedEpisodeMessage(next))} امروز آزمایشگاه روبو را انجام بده.`;
+      goalDone = labDone;
+      action = `<a class="btn btn--gold btn--sm" href="#/season/1">دیدن مسیر فصل ${ICONS.arrow}</a>`;
+    }
+    const percent = goalDone ? 100 : labDone ? 50 : 0;
+    const minutes = Math.round((percent / 100) * 20);
+    return `
+        <section class="robo-card daily-goal" aria-label="هدف امروز">
+          <h2 class="robo-card__title">هدف امروز <span class="robo-star" aria-hidden="true">★</span></h2>
+          <div class="daily-goal__row">
+            <div class="daily-goal__ring" style="--goal:${percent}%" role="img" aria-label="${toFa(minutes)} از ۲۰ دقیقه هدف امروز"><b>${toFa(minutes)} دقیقه</b></div>
+            <div class="daily-goal__body">
+              <p>${goalText}</p>
+              <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="20" aria-valuenow="${minutes}" aria-label="پیشرفت هدف امروز"><i style="width:${percent}%"></i></div>
+              <p class="robo-card__muted">${toFa(minutes)} از ۲۰ دقیقه${labDone ? " • آزمایشگاه امروز انجام شد ✓" : ""}</p>
+              ${action}
+            </div>
+          </div>
+        </section>`;
+  }
+
+  function labHTML() {
+    const cards = LAB_CARDS.map((card, index) => `
+            <button type="button" class="lab-card${labPicks.has(index) ? " is-selected" : ""}" data-lab-pick="${index}" aria-pressed="${labPicks.has(index) ? "true" : "false"}">${card.icon} ${card.label}</button>`).join("");
+    return `
+        <section class="robo-card robo-lab" aria-label="آزمایشگاه روبو">
+          <h2 class="robo-card__title">🧪 آزمایشگاه روبو: گربه یا سگ؟</h2>
+          <p class="robo-card__muted">سارا و کیان چند مثال به روبو نشان داده‌اند. مثال‌های تازه را انتخاب کن، بعد از روبو بپرس حدسش چیست.</p>
+          <div class="lab-grid">${cards}
+          </div>
+          <button type="button" class="btn btn--gold lab-guess" data-lab-guess>⭐ روبو، حدس بزن!</button>
+          <p class="lab-result" id="lab-result" role="status">هنوز مثالی انتخاب نکرده‌ای. روی کارت‌ها بزن.</p>
+        </section>`;
+  }
+
+  function midBadgesHTML(episodes) {
+    const badges = MID_BADGES.map((badge) => {
+      const episode = episodes.find((item) => Number(item.number) === badge.at);
+      const earned = episodeDone(episode);
+      return `<div class="mid-badge${earned ? " is-earned" : " is-locked"}"><span class="mid-badge__icon" aria-hidden="true">${badge.icon}</span><strong>${badge.name}</strong><span>قسمت ${toFa(badge.at)}${earned ? " ✓" : ""}</span></div>`;
+    }).join("");
+    return `
+        <section class="robo-card" aria-label="نشان‌های مسیر فصل">
+          <h2 class="robo-card__title">🏅 نشان‌های مسیر فصل</h2>
+          <div class="mid-badges">${badges}</div>
+          <p class="robo-card__muted">نشان پایانی فصل با آزمون قسمت ۲۰ داده می‌شود.</p>
+        </section>`;
+  }
+
+  function seasonPathHTML(episodes, total) {
+    const next = episodes.find((episode) => !episodeDone(episode)) || null;
+    const nodes = Array.from({ length: total }, (_, index) => {
+      const number = index + 1;
+      const episode = episodes.find((item) => Number(item.number) === number);
+      if (!episode) return `<span class="path-node is-locked" aria-label="قسمت ${toFa(number)} هنوز منتشر نشده">${toFa(number)}</span>`;
+      if (episodeDone(episode)) return `<a class="path-node is-done" href="#/episode/${episode.id}" aria-label="قسمت ${toFa(number)} تمام شده" title="قسمت ${toFa(number)}">✓</a>`;
+      if (isEpisodeUnlocked(episode)) return `<a class="path-node${next && next.id === episode.id ? " is-now" : ""}" href="#/episode/${episode.id}" aria-label="قسمت ${toFa(number)} باز است" title="قسمت ${toFa(number)}">${toFa(number)}</a>`;
+      const purchase = episodeLockReason(episode) === "purchase";
+      return `<button type="button" class="path-node is-locked${purchase ? " is-purchase-locked" : ""}" data-path-locked="${episode.id}" aria-label="قسمت ${toFa(number)} قفل است؛ ${esc(lockedEpisodeMessage(episode))}" title="قسمت ${toFa(number)}">${toFa(number)}</button>`;
+    }).join("");
+    return `
+        <section class="robo-card" aria-label="مسیر ۲۰ قسمت فصل اول">
+          <h2 class="robo-card__title">🗺️ مسیر ${toFa(total)} قسمت فصل اول</h2>
+          <div class="season-path">${nodes}</div>
+          <p class="robo-card__muted">هر قسمت را تمام کنی، قسمت بعدی باز می‌شود و در راه نشان می‌گیری.</p>
+        </section>`;
+  }
+
+  function trustPillsHTML() {
+    return `
+        <div class="trust-pills" aria-label="ویژگی‌های برنامه">
+          <span class="trust-pill">📴 کاملاً آفلاین</span>
+          <span class="trust-pill">🚫 بدون تبلیغ</span>
+          <span class="trust-pill">⭐ ۱۰ تا ۱۵ سال</span>
+        </div>`;
+  }
+
   function renderHome() {
     const episodes = state.episodes;
     const available = episodes.length;
@@ -911,6 +1032,8 @@
           <img class="hero__image" src="assets/robo-main-banner.webp?v=3" alt="روبوی قسمت اول، سارا و کیان رو به جزیره‌های شناور و دنیای هوش مصنوعی؛ ماجراجویی‌های روبو، داستان، تصویر و چالش برای ۱۰ تا ۱۵ سال" width="2048" height="1152" fetchpriority="high" />
         </section>
 
+        ${trustPillsHTML()}
+
         <section class="section season-entry" aria-label="فصل‌های ماجراجویی‌های روبو">
           <div class="section__head">
             <div>
@@ -950,6 +1073,11 @@
             ${profileBadgeHTML()}
           </div>
         </section>
+
+        ${dailyGoalHTML(episodes)}
+        ${labHTML()}
+        ${midBadgesHTML(episodes)}
+        ${seasonPathHTML(episodes, total)}
 
         <section class="features" aria-label="امکانات برنامه">
           <div class="feature">
@@ -1629,6 +1757,44 @@
 
     document.addEventListener("click", (event) => {
       const target = event.target;
+
+      const labPick = target.closest("[data-lab-pick]");
+      if (labPick) {
+        const index = Number(labPick.dataset.labPick);
+        if (labPicks.has(index)) labPicks.delete(index); else labPicks.add(index);
+        labPick.classList.toggle("is-selected", labPicks.has(index));
+        labPick.setAttribute("aria-pressed", labPicks.has(index) ? "true" : "false");
+        const result = document.getElementById("lab-result");
+        if (result) {
+          const kinds = Array.from(labPicks).map((i) => LAB_CARDS[i].kind);
+          result.textContent = kinds.length ? "روبو " + toFa(kinds.length) + " مثال دیده: " + kinds.join("، ") : "هنوز مثالی انتخاب نکرده‌ای. روی کارت‌ها بزن.";
+        }
+        return;
+      }
+
+      if (target.closest("[data-lab-guess]")) {
+        const result = document.getElementById("lab-result");
+        if (!result) return;
+        if (labPicks.size < 2) {
+          result.textContent = "روبو می‌گوید: مثال بیشتری نشانم بده تا بهتر حدس بزنم! ⭐";
+          return;
+        }
+        const kinds = Array.from(labPicks).map((i) => LAB_CARDS[i].kind);
+        const cats = kinds.filter((kind) => kind === "گربه").length;
+        const dogs = kinds.length - cats;
+        const guess = cats >= dogs ? "گربه 🐱" : "سگ 🐶";
+        result.innerHTML = "حدس روبو: <b>" + guess + "</b><br>چون از " + toFa(kinds.length) + " مثال، " + toFa(Math.max(cats, dogs)) + " تایش شبیه این بود. مثال بیشتر و درست‌تر یعنی حدس بهتر!";
+        writeJSON(KEYS.labDone, todayKey());
+        showToast("آزمایشگاه امروز انجام شد ⭐");
+        return;
+      }
+
+      const pathLocked = target.closest("[data-path-locked]");
+      if (pathLocked) {
+        const episode = getEpisode(pathLocked.dataset.pathLocked);
+        if (episode) showToast(lockedEpisodeMessage(episode));
+        return;
+      }
 
       if (target.closest("[data-modal-cancel]")) {
         closeModal();
