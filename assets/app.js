@@ -6,9 +6,9 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.23.1";
+  const APP_VERSION = "1.24.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
-  const CONTENT_CACHE = "robo-content-v39";
+  const CONTENT_CACHE = "robo-content-v40";
   const KEYS = {
     read: "robo:read",
     level: "robo:level",
@@ -871,8 +871,17 @@
   const privacySend = new Set();
   const privacyTouched = new Set();
   const agentLabState = {};
-  const featurePicks = new Set();
-  const agentPicks = new Set(["goal", "tool", "rule"]);
+  const WS_DATA = [
+    { img: "ws-nature1", name: "چمنزار سبز", real: "nature" }, { img: "ws-nature2", name: "دریاچه کوهستانی", real: "nature" },
+    { img: "ws-nature3", name: "موج دریا", real: "nature" }, { img: "ws-nature4", name: "کویر", real: "nature" },
+    { img: "ws-tech1", name: "لپ‌تاپ", real: "tech" }, { img: "ws-tech2", name: "دوربین عکاسی", real: "tech" },
+    { img: "ws-tech3", name: "گوشی هوشمند", real: "tech" }, { img: "ws-tech4", name: "مدار الکترونیکی", real: "tech" },
+  ];
+  const WS_TEST = [
+    { img: "ws-test1", name: "آبشار جنگلی", real: "nature" }, { img: "ws-test2", name: "بازوی ربات کارگاه", real: "tech" },
+    { img: "ws-test3", name: "قله برفی", real: "nature" }, { img: "ws-test4", name: "ماهواره", real: "tech" },
+  ];
+  const ws = { step: 1, labels: Array(8).fill(null), prediction: null, score: null, tested: false, self: new Set(), bigText: false, productName: "مرتب‌ساز عکس نشریه", cardMade: false };
   let activeLab = "model";
   const LAB_TABS = [
     { id: "model", label: "۱. آموزش مدل" }, { id: "prompt", label: "۲. دستور دقیق" },
@@ -908,12 +917,6 @@
     { key: "ابزار", title: "ابزارها", options: ["فهرست کتاب‌های کتابخانه"] },
     { key: "ابزار خطرناک", title: "ابزار خطرناک", options: ["رمز حساب کاربر"] },
     { key: "قانون", title: "قانون ایمنی", options: ["قبل از رزرو کتاب از کاربر اجازه بگیرد و اطلاعات شخصی نخواهد"] },
-  ];
-  const FEATURES = ["رنگ پوست", "لکه و خرابی", "اندازه", "نام صاحب باغ"];
-  const AGENT_PARTS = [
-    { id: "goal", label: "🎯 هدف: کتاب مناسب سن" },
-    { id: "tool", label: "🧰 ابزار: فهرست کتاب‌های داخل اپ" },
-    { id: "rule", label: "🛡️ قانون: اطلاعات شخصی نگیرد" },
   ];
 
   function todayKey(offsetDays) {
@@ -1060,27 +1063,113 @@
     const saved = readJSON(KEYS.builder, {});
     return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
   }
-  function builderHTML() {
+  function wsGallery() {
     const saved = builderState();
-    const features = FEATURES.map((f, i) => `<button type="button" class="chip-btn${featurePicks.has(i) ? " is-selected" : ""}" data-feature-pick="${i}" aria-pressed="${featurePicks.has(i)}">${esc(f)}</button>`).join("");
-    const agent = AGENT_PARTS.map((p) => `<button type="button" class="chip-btn${agentPicks.has(p.id) ? " is-selected" : ""}" data-agent-part="${p.id}" aria-pressed="${agentPicks.has(p.id)}">${esc(p.label)}</button>`).join("");
+    return Array.isArray(saved.gallery) ? saved.gallery : [];
+  }
+  function builderHTML() {
+    const labels = ws.labels;
+    const n = labels.filter((x) => x === "nature").length;
+    const t = labels.filter((x) => x === "tech").length;
+    const done = n + t;
+    const correct = WS_DATA.filter((d, i) => labels[i] === d.real).length;
+    const balance = done === 8 ? Math.round(Math.min(n, t) / Math.max(n, t) * 100) : 0;
+    const steps = ["مأموریت", "داده", "ساخت", "امتحان", "محصول"].map((label, i) => {
+      const num = i + 1;
+      const cls = num < ws.step ? " is-done" : num === ws.step ? " is-on" : "";
+      return `<span class="ws-step${cls}">${toFa(num)}. ${label}</span>`;
+    }).join("");
+    const photoCards = WS_DATA.map((d, i) => `
+      <div class="ws-photo${labels[i] ? " is-" + labels[i] : ""}">
+        <img src="assets/workshop/${d.img}.webp" alt="عکس ${esc(d.name)}" loading="lazy" decoding="async" />
+        <span class="ws-photo__tag">${labels[i] === "nature" ? "برچسب: طبیعت ✓" : labels[i] === "tech" ? "برچسب: فناوری ✓" : "برچسب این عکس چیست؟"}</span>
+        <span class="ws-label-btns">
+          <button type="button" class="ws-lb${labels[i] === "nature" ? " is-selected" : ""}" data-ws-label="${i}" data-ws-value="nature" aria-pressed="${labels[i] === "nature"}">طبیعت</button>
+          <button type="button" class="ws-lb${labels[i] === "tech" ? " is-selected" : ""}" data-ws-label="${i}" data-ws-value="tech" aria-pressed="${labels[i] === "tech"}">فناوری</button>
+        </span>
+      </div>`).join("");
+    let testHTML = "";
+    if (ws.tested) {
+      const acc = (cat) => {
+        const idx = WS_DATA.map((d, i) => i).filter((i) => WS_DATA[i].real === cat);
+        return idx.filter((i) => labels[i] === cat).length / idx.length;
+      };
+      const conf = { nature: { nature: 0, tech: 0 }, tech: { nature: 0, tech: 0 } };
+      const rows = WS_TEST.map((x, i) => {
+        const guess = (acc(x.real) >= 0.75 && Math.min(n, t) >= 3) ? x.real : (n >= t ? "nature" : "tech");
+        conf[x.real][guess]++;
+        const good = guess === x.real;
+        return `<div class="ws-test-row"><img src="assets/workshop/${x.img}.webp" alt="عکس تازه: ${esc(x.name)}" loading="lazy" decoding="async" /><div>عکس تازه ${toFa(i + 1)}: ${esc(x.name)}<br>حدس مدل: <b>${guess === "nature" ? "طبیعت" : "فناوری"}</b> — جواب درست: <b>${x.real === "nature" ? "طبیعت" : "فناوری"}</b> ${good ? "✓" : "✗"}</div></div>`;
+      }).join("");
+      testHTML = `
+        <div class="${ws.score >= 3 ? "lab-result" : "ws-warn"}" role="status">نتیجه امتحان: <b>${toFa(ws.score)} از ${toFa(4)}</b> عکس درست دسته‌بندی شد.
+        ${ws.score >= 3 ? "به هدف مأموریت رسیدی." : "هنوز به هدف ۳ از ۴ نرسیده‌ای؛ برگرد برچسب‌ها و تعادل داده را اصلاح کن، بعد دوباره امتحان کن."}
+        <br>پیش‌بینی تو: ${toFa(ws.prediction)} از ${toFa(4)} — ${ws.prediction === ws.score ? "دقیقاً درست پیش‌بینی کردی." : "با نتیجه فرق داشت؛ همین تفاوت، جای یادگیری است."}</div>
+        ${rows}
+        <details class="ws-deep"><summary>عمیق‌تر ببین (۱۳ تا ۱۵ سال)</summary>
+          <p>عکس‌های آموزش و عکس‌های امتحان جدا هستند؛ اگر مدل را با همان عکس‌های آموزش امتحان کنیم، نمره‌اش الکی بالا می‌رود. جدول زیر نشان می‌دهد خطاها کجا بوده‌اند:</p>
+          <table class="ws-table"><tr><th>جواب درست</th><th>مدل گفت طبیعت</th><th>مدل گفت فناوری</th></tr>
+          <tr><td>طبیعت</td><td>${toFa(conf.nature.nature)}</td><td>${toFa(conf.nature.tech)}</td></tr>
+          <tr><td>فناوری</td><td>${toFa(conf.tech.nature)}</td><td>${toFa(conf.tech.tech)}</td></tr></table>
+          <p class="robo-card__muted">اگر بیشتر خطاها در یک دسته‌اند، داده همان دسته کم یا برچسب‌هایش ضعیف بوده است. داده بیشتر همیشه کافی نیست؛ داده باید نماینده عکس‌های واقعی باشد.</p>
+        </details>
+        <h3>خودارزیابی من</h3>
+        ${["می‌توانم بگویم مدل از چه داده‌ای یاد گرفت", "می‌توانم دلیل یک خطای مدل را توضیح بدهم", "می‌دانم قبل از چاپ، انسان باید نتیجه را بررسی کند"].map((text, i) => `<label class="ws-check"><input type="checkbox" data-ws-self="${i}" ${ws.self.has(i) ? "checked" : ""} /> ${text}</label>`).join("")}
+        ${ws.score < 3 ? `<button type="button" class="btn btn--ghost lab-guess" data-ws-go="2">برگردم داده را اصلاح کنم</button>` : ""}
+        <button type="button" class="btn btn--gold lab-guess" data-ws-go="5">برویم سراغ کارت محصول</button>`;
+    }
+    const gallery = wsGallery();
+    const galleryHTML = gallery.length ? gallery.map((item) => `<figure class="ws-gallery-item">${item.img ? `<img src="${item.img}" alt="کارت محصول ${esc(item.name)}" />` : ""}<figcaption>${esc(item.name)} — نسخه ${toFa(item.version || 1)} — دقت ${item.score === null || item.score === undefined ? "—" : toFa(item.score) + " از " + toFa(4)} — ${esc(item.date || "")}</figcaption></figure>`).join("") : `<p class="robo-card__muted">هنوز محصولی نساخته‌ای.</p>`;
+    const panels = {
+      1: `<h3>قدم ۱ — مأموریت امروز</h3>
+        <div class="lab-mission">نشریه مدرسه هر هفته صدها عکس می‌گیرد. عکس‌ها قاطی شده‌اند: بعضی <b>طبیعت</b>‌اند و بعضی <b>فناوری</b>. مأموریت تو: یک <b>مرتب‌ساز عکس</b> بسازی که عکس تازه را خودش در دسته درست بگذارد.</div>
+        <div class="ws-recap"><b>یادت هست؟</b> در قسمت‌های داده و حدس دیدیم هوش مصنوعی از مثال‌ها الگو می‌گیرد و گاهی اشتباه حدس می‌زند. امروز همان را خودت می‌سازی و امتحان می‌کنی.</div>
+        <p>سردبیر نشریه می‌گوید: «عکس اشتباه اگر چاپ شود، خواننده گمراه می‌شود؛ پس قبل از چاپ، یک انسان هم باید دسته‌بندی را نگاه کند.» محصول تو کمک می‌کند، ولی تصمیم نهایی با انسان است.</p>
+        <p class="robo-card__muted">هدف روشن: در پایان، محصولت باید دست‌کم ۳ عکس تازه از ۴ عکس را درست دسته‌بندی کند. زمان: حدود ۱۵ دقیقه. بدون اینترنت و بدون اطلاعات شخصی. عکس خودت یا دیگران را بدون اجازه وارد هیچ ابزاری نکن؛ اینجا فقط با عکس‌های آماده کارگاه کار می‌کنیم.</p>
+        <button type="button" class="btn btn--gold lab-guess" data-ws-go="2">شروع ساخت</button>`,
+      2: `<h3>قدم ۲ — داده واقعی جمع کن</h3>
+        <p>این ۸ عکس واقعی‌اند. زیر هر عکس دکمه «طبیعت» یا «فناوری» را بزن تا برچسبش مشخص شود. مدل تو فقط از همین برچسب‌ها یاد می‌گیرد؛ اگر برچسبی اشتباه باشد، محصولت هم اشتباه می‌کند.</p>
+        <div class="ws-photo-grid">${photoCards}</div>
+        <div class="lab-meter" role="progressbar" aria-valuemin="0" aria-valuemax="8" aria-valuenow="${done}" aria-label="پیشرفت برچسب‌زدن"><i style="width:${done / 8 * 100}%"></i></div>
+        <p class="robo-card__muted" role="status">پیشرفت: ${toFa(done)} از ${toFa(8)} عکس برچسب خورده است (${toFa(n)} طبیعت و ${toFa(t)} فناوری). ${done < 8 ? "هر ۸ عکس را برچسب بزن تا مدل ساخته شود." : "آماده ساخت است."}</p>
+        <button type="button" class="btn btn--gold lab-guess" data-ws-build ${done === 8 ? "" : "disabled"}>مدلم را بساز</button>`,
+      3: `<h3>قدم ۳ — مدل ساخته شد</h3>
+        <p>مدل تو از ۸ عکس برچسب‌خورده یاد گرفت: ${toFa(n)} طبیعت و ${toFa(t)} فناوری. از این ۸ برچسب، ${toFa(correct)} برچسب درست بود.</p>
+        <div class="lab-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${balance}" aria-label="تعادل داده"><i style="width:${balance}%"></i></div>
+        <p class="robo-card__muted">${balance >= 70 ? "داده‌ات متعادل است؛ مدل هر دو دسته را خوب می‌شناسد." : "داده‌ات یک‌طرفه است؛ مدل دسته کم‌عکس را ضعیف می‌شناسد و ممکن است حدسش به سمت دسته پرعکس بچربد."}</p>
+        <h3>قدم ۴ — کیان امتحانش می‌کند</h3>
+        <p>کیان ۴ عکس تازه آورده که مدل تو ندیده است. اول پیش‌بینی کن، بعد دکمه را بزن تا حدس مدل و جواب درست را کنار هم ببینی.</p>
+        <div class="ws-recap"><b>قبل از امتحان پیش‌بینی کن:</b> فکر می‌کنی مدلت چند عکس تازه را درست می‌گوید؟
+        ${[4, 3, 2].map((v) => `<label class="ws-check"><input type="radio" name="ws-pred" value="${v}" data-ws-pred="${v}" ${ws.prediction === v ? "checked" : ""} /> ${v === 4 ? "هر ۴ عکس درست می‌شود" : v === 3 ? "۳ عکس درست می‌شود" : "۲ عکس یا کمتر درست می‌شود"}</label>`).join("")}</div>
+        <p class="robo-card__muted">شفاف بگوییم: این یک مدل ساده آموزشی داخل اپ است. مدل واقعی از ویژگی‌های خود عکس‌ها الگو می‌گیرد؛ مدل ما اثر برچسب و تعادل داده را نشان می‌دهد. مدل احساس و فهم انسانی ندارد؛ فقط الگو را دنبال می‌کند.</p>
+        <button type="button" class="btn btn--gold lab-guess" data-ws-test>عکس‌های تازه را امتحان کن</button>
+        <p class="lab-result" id="ws-test-msg" role="status" hidden></p>
+        ${testHTML}`,
+      5: `<h3>قدم ۵ — کارت محصول تو</h3>
+        <p>برای محصولت اسم انتخاب کن. کارت محصول با اسم، دقت امتحان و تعداد داده‌ات ساخته می‌شود؛ می‌توانی دانلودش کنی و در گالری کارگاه ذخیره می‌شود.</p>
+        <input type="text" id="ws-prod-name" class="ws-input" maxlength="24" value="${esc(ws.productName)}" aria-label="اسم محصول" />
+        <button type="button" class="btn btn--gold lab-guess" data-ws-card>کارت محصولم را بساز</button>
+        <canvas id="ws-card-canvas" width="800" height="500" class="ws-canvas" hidden></canvas>
+        <button type="button" class="btn btn--ghost lab-guess" data-ws-download hidden>دانلود کارت محصول</button>
+        <div class="lab-result" id="ws-done-box" role="status" hidden></div>
+        <h3>گالری کارگاه من</h3>
+        <p class="robo-card__muted">محصول‌هایی که ساخته‌ای اینجا ذخیره می‌شوند و دفعه بعد هم هستند.</p>
+        <div class="ws-gallery">${galleryHTML}</div>
+        <button type="button" class="btn btn--ghost lab-guess" data-ws-restart>نسخه بعدی را با داده بهتر بساز</button>`,
+    };
     return `
-        <section class="robo-card robo-builder" aria-label="کارگاه سازنده روبو">
-          <figure class="robo-section-head"><img src="assets/sections/section-workshop.webp" alt="روبو، سارا و کیان روبه دوربین در کارگاه چوبی و مسی سازنده، کنار مدل میوه و ایجنت کتابخانه" width="1280" height="720" loading="lazy" decoding="async" /><figcaption>سارا می‌سازد، کیان آزمایش می‌کند و روبو قانون ایمنی را یادآوری می‌کند.</figcaption></figure>
+        <section class="robo-card robo-builder${ws.bigText ? " ws-big" : ""}" aria-label="کارگاه سازنده روبو">
+          <figure class="robo-section-head"><img src="assets/sections/section-workshop.webp" alt="روبو، سارا و کیان روبه دوربین در کارگاه چوبی و مسی سازنده" width="1280" height="720" loading="lazy" decoding="async" /><figcaption>سارا می‌سازد، کیان آزمایش می‌کند و روبو قانون ایمنی را یادآوری می‌کند.</figcaption></figure>
           <h2 class="robo-card__title">🛠️ کارگاه سازنده روبو</h2>
-          <p class="robo-card__muted">فقط مصرف‌کننده نیستی؛ مدل سادهٔ خودت را آموزش بده و برای روبو یک ایجنت امن طراحی کن.</p>
-          <div class="builder-steps"><div><b>۱</b><span>داده انتخاب کن</span></div><div><b>۲</b><span>مدل را آموزش بده</span></div><div><b>۳</b><span>آزمایش کن</span></div></div>
-          <h3>مدل «میوه سالم» سارا</h3>
-          <p class="robo-card__muted">ویژگی‌هایی را انتخاب کن که مدل برای تشخیص میوهٔ سالم ببیند.</p>
-          <div class="chip-row">${features}</div>
-          <button type="button" class="btn btn--gold lab-guess" data-train-model>مدل من را آموزش بده</button>
-          <p class="lab-result" id="model-result" role="status">${saved.modelDone ? "مدل تو قبلاً ساخته شده است ⭐ می‌توانی دوباره آموزشش بدهی." : "هنوز مدلی ساخته نشده است."}</p>
-          <h3>ایجنت «دستیار کتابخانه» کیان</h3>
-          <p class="robo-card__muted">هدف، ابزار و قانون ایجنت را انتخاب کن؛ بعد اجرایش را ببین.</p>
-          <div class="chip-row">${agent}</div>
-          <div class="agent-card" id="agent-card">ایجنت روبو آماده است: کتاب مناسب سن را از فهرست داخل اپ پیدا می‌کند و اطلاعات شخصی نمی‌گیرد.</div>
-          <button type="button" class="btn btn--gold lab-guess" data-run-agent>▶️ ایجنت را اجرا کن</button>
-          <p class="lab-result" id="agent-result" role="status">${saved.agentDone ? "ایجنت تو قبلاً اجرا شده است 🤖" : "هنوز اجرا نشده است."}</p>
+          <p class="robo-card__muted">اینجا آزمایش نمی‌کنی؛ یک محصول واقعی می‌سازی، امتحانش می‌کنی و کارت محصولت را ذخیره می‌کنی.</p>
+          <button type="button" class="btn btn--ghost btn--sm" data-ws-bigtext aria-pressed="${ws.bigText}">بزرگ‌تر کردن متن</button>
+          <div class="ws-roles"><div><b>سارا</b><br>می‌سازد</div><div><b>کیان</b><br>امتحان می‌کند</div><div><b>روبو</b><br>قانون ایمنی را یادآوری می‌کند</div></div>
+          <p class="robo-card__muted">نقش‌ها ثابت نیستند؛ دفعه بعد سارا امتحان می‌کند و کیان می‌سازد.</p>
+          <div class="ws-steps">${steps}</div>
+          <div class="lab-panel">${panels[ws.step] || panels[1]}</div>
+          <details class="ws-deep"><summary>برای والدین</summary>
+            <p>در این کارگاه کودک چرخه واقعی ساخت را تجربه می‌کند: مسئله روشن، جمع‌کردن و برچسب‌زدن داده، ساخت مدل، امتحان با داده تازه، دیدن خطا و اصلاح. همه‌چیز داخل دستگاه انجام می‌شود؛ هیچ عکس یا اطلاعات شخصی فرستاده نمی‌شود. سطح ۱ (۱۰ تا ۱۲ سال): همین مسیر راهنما. سطح ۲ (۱۳ تا ۱۵ سال): داده یک‌طرفه بسازد، اثر سوگیری را پیش‌بینی کند و بعد با داده متعادل مقایسه کند. این مسیر با چارچوب‌های آموزش هوش مصنوعی یونسکو، OECD و AI4K12 هم‌جهت است: ساخت، آزمون، اخلاق و مسئولیت انسانی. عکس‌های این کارگاه برای همین اپ ساخته شده‌اند؛ همین احترام به حق عکس، بخشی از آموزش است. کار آفلاین داخل دستگاه، هم حریم کودک را نگه می‌دارد و هم مصرف انرژی کمتری دارد.</p>
+          </details>
           <p class="robo-safety">🔒 همه‌چیز داخل اپ و آفلاین است؛ چت آزاد با غریبه و ارسال اطلاعات شخصی وجود ندارد.</p>
         </section>`;
   }
@@ -2014,47 +2103,103 @@
         renderRoute();
         return;
       }
-      const featurePick = target.closest("[data-feature-pick]");
-      if (featurePick) {
-        const i = Number(featurePick.dataset.featurePick);
-        if (featurePicks.has(i)) featurePicks.delete(i); else featurePicks.add(i);
-        featurePick.classList.toggle("is-selected", featurePicks.has(i));
-        featurePick.setAttribute("aria-pressed", featurePicks.has(i) ? "true" : "false");
-        const r = document.getElementById("model-result");
-        if (r) r.textContent = featurePicks.size ? "ویژگی‌های مدل: " + Array.from(featurePicks).map((x) => FEATURES[x]).join("، ") : "هنوز مدلی ساخته نشده است.";
+      const wsLabel = target.closest("[data-ws-label]");
+      if (wsLabel) {
+        ws.labels[Number(wsLabel.dataset.wsLabel)] = wsLabel.dataset.wsValue;
+        renderRoute();
         return;
       }
-      if (target.closest("[data-train-model]")) {
-        const r = document.getElementById("model-result");
-        if (!r) return;
-        if (featurePicks.size < 2) { r.textContent = "روبو می‌گوید دست‌کم دو ویژگی انتخاب کن تا مدل یاد بگیرد."; return; }
-        const irrelevant = Array.from(featurePicks).some((x) => FEATURES[x] === "نام صاحب باغ");
-        r.innerHTML = irrelevant
-          ? "<b>مدل ساخته شد، اما یک هشدار دارد ⚠️</b><br>«نام صاحب باغ» به سالم بودن میوه ربطی ندارد و می‌تواند مدل را گمراه کند."
-          : "<b>مدل تو ساخته شد ⭐</b><br>در آزمایش، ۸ میوه از ۱۰ میوه را درست تشخیص داد. حالا یک مثال تازه به آن بده و نتیجه را بررسی کن.";
-        const saved = builderState(); saved.modelDone = true; writeJSON(KEYS.builder, saved);
-        showToast("مدل تو ساخته شد ⭐");
+      if (target.closest("[data-ws-bigtext]")) { ws.bigText = !ws.bigText; renderRoute(); return; }
+      const wsGo = target.closest("[data-ws-go]");
+      if (wsGo) { ws.step = Number(wsGo.dataset.wsGo); renderRoute(); return; }
+      if (target.closest("[data-ws-build]")) {
+        if (ws.labels.some((x) => !x)) return;
+        ws.step = 3; ws.tested = false; ws.score = null;
+        renderRoute();
         return;
       }
-      const agentPart = target.closest("[data-agent-part]");
-      if (agentPart) {
-        const id = agentPart.dataset.agentPart;
-        if (agentPicks.has(id)) agentPicks.delete(id); else agentPicks.add(id);
-        agentPart.classList.toggle("is-selected", agentPicks.has(id));
-        agentPart.setAttribute("aria-pressed", agentPicks.has(id) ? "true" : "false");
-        const card = document.getElementById("agent-card");
-        if (card) card.textContent = agentPicks.size === 3
-          ? "ایجنت روبو آماده است: کتاب مناسب سن را از فهرست داخل اپ پیدا می‌کند و اطلاعات شخصی نمی‌گیرد."
-          : "ایجنت کامل نیست؛ هدف، ابزار و قانون ایمنی هر سه لازم‌اند.";
+      const wsPred = target.closest("[data-ws-pred]");
+      if (wsPred) { ws.prediction = Number(wsPred.dataset.wsPred); return; }
+      const wsSelf = target.closest("[data-ws-self]");
+      if (wsSelf) {
+        const i = Number(wsSelf.dataset.wsSelf);
+        if (wsSelf.checked) ws.self.add(i); else ws.self.delete(i);
         return;
       }
-      if (target.closest("[data-run-agent]")) {
-        const r = document.getElementById("agent-result");
-        if (!r) return;
-        if (agentPicks.size < 3) { r.textContent = "ایجنت کامل نیست؛ هدف، ابزار و قانون ایمنی هر سه لازم‌اند."; return; }
-        r.innerHTML = "<b>ایجنت اجرا شد 🤖</b><br>سه کتاب مناسب پیدا کرد، دلیل انتخاب هرکدام را گفت و هیچ اطلاعات شخصی نخواست.";
-        const saved = builderState(); saved.agentDone = true; writeJSON(KEYS.builder, saved);
-        showToast("ایجنت تو اجرا شد 🤖");
+      if (target.closest("[data-ws-test]")) {
+        if (ws.prediction === null) {
+          const msg = document.getElementById("ws-test-msg");
+          if (msg) { msg.hidden = false; msg.textContent = "اول پیش‌بینی‌ات را انتخاب کن؛ بعد امتحان شروع می‌شود."; }
+          return;
+        }
+        const n = ws.labels.filter((x) => x === "nature").length;
+        const t = ws.labels.filter((x) => x === "tech").length;
+        const acc = (cat) => {
+          const idx = WS_DATA.map((d, i) => i).filter((i) => WS_DATA[i].real === cat);
+          return idx.filter((i) => ws.labels[i] === cat).length / idx.length;
+        };
+        ws.score = WS_TEST.filter((x) => ((acc(x.real) >= 0.75 && Math.min(n, t) >= 3) ? x.real : (n >= t ? "nature" : "tech")) === x.real).length;
+        ws.tested = true;
+        renderRoute();
+        return;
+      }
+      if (target.closest("[data-ws-card]")) {
+        const input = document.getElementById("ws-prod-name");
+        const name = (input && input.value.trim()) || "محصول من";
+        ws.productName = name;
+        const saved = builderState();
+        const gallery = Array.isArray(saved.gallery) ? saved.gallery : [];
+        const version = gallery.length + 1;
+        const canvas = document.getElementById("ws-card-canvas");
+        if (canvas) {
+          const x = canvas.getContext("2d");
+          const g = x.createLinearGradient(0, 0, 800, 500);
+          g.addColorStop(0, "#1b2350"); g.addColorStop(1, "#3b2a7a");
+          x.fillStyle = g; x.fillRect(0, 0, 800, 500);
+          x.strokeStyle = "#f5c542"; x.lineWidth = 8; x.strokeRect(18, 18, 764, 464);
+          x.fillStyle = "#f5c542"; x.beginPath(); x.arc(720, 80, 34, 0, 7); x.fill();
+          x.fillStyle = "#241a00"; x.font = "bold 44px Tahoma"; x.textAlign = "center"; x.fillText("★", 720, 96);
+          x.fillStyle = "#ffffff"; x.font = "bold 46px Tahoma"; x.fillText(name, 400, 150);
+          x.font = "30px Tahoma"; x.fillStyle = "#b8fff2";
+          x.fillText("ساخته‌شده در کارگاه سازنده روبو", 400, 215);
+          x.fillStyle = "#ffffff"; x.font = "bold 64px Tahoma";
+          x.fillText("دقت امتحان: " + (ws.score === null ? "—" : ws.score + " از ۴"), 400, 320);
+          x.font = "28px Tahoma"; x.fillStyle = "#c9cdf5";
+          x.fillText("نسخه " + version + " — داده آموزش: ۸ عکس واقعی برچسب‌خورده", 400, 385);
+          x.fillText("سارا ساخت، کیان امتحان کرد، روبو ایمنی را نگه داشت", 400, 435);
+          canvas.hidden = false;
+          const dl = document.querySelector("[data-ws-download]");
+          if (dl) dl.hidden = false;
+          const thumb = document.createElement("canvas");
+          thumb.width = 400; thumb.height = 250;
+          thumb.getContext("2d").drawImage(canvas, 0, 0, 400, 250);
+          gallery.unshift({ name, score: ws.score, version, img: thumb.toDataURL("image/jpeg", 0.72), date: new Date().toLocaleDateString("fa-IR") });
+          saved.gallery = gallery.slice(0, 6);
+        }
+        saved.modelDone = true;
+        writeJSON(KEYS.builder, saved);
+        ws.cardMade = true;
+        const doneBox = document.getElementById("ws-done-box");
+        if (doneBox) {
+          doneBox.hidden = false;
+          doneBox.textContent = "نسخه " + version + " محصولت ساخته و ذخیره شد. دفعه بعد که به کارگاه بیایی، کارت «" + name + "» در گالری‌ات هست. قدم بعدی: نسخه بعدی را با داده بهتر بساز و دقتش را با این نسخه مقایسه کن.";
+        }
+        showToast("کارت محصول تو ساخته شد ⭐");
+        return;
+      }
+      if (target.closest("[data-ws-download]")) {
+        const canvas = document.getElementById("ws-card-canvas");
+        if (canvas) {
+          const a = document.createElement("a");
+          a.download = "robo-product-card.png";
+          a.href = canvas.toDataURL("image/png");
+          a.click();
+        }
+        return;
+      }
+      if (target.closest("[data-ws-restart]")) {
+        ws.step = 2; ws.labels = Array(8).fill(null); ws.prediction = null; ws.score = null; ws.tested = false; ws.self = new Set(); ws.cardMade = false;
+        renderRoute();
         return;
       }
 
