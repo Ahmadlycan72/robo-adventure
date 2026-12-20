@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "1.29.0";
+  const APP_VERSION = "1.29.1";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
   const CONTENT_CACHE = "robo-content-v45";
   const KEYS = {
@@ -468,7 +468,7 @@
       if (remaining <= 0) {
         const next = getEpisode(timer.nextEpisodeId);
         clearDailyTimer();
-        renderRoute();
+        renderRoute({ preserve: true });
         if (next) showToast(`قسمت ${toFa(next.number)} باز شد 🔓`);
         return;
       }
@@ -780,7 +780,10 @@
     state.toastTimer = window.setTimeout(() => toastEl.classList.remove("is-show"), 2700);
   }
 
+  let modalReturnFocus = null;
+
   function openConfirm({ title, text, confirmText = "تأیید", onConfirm }) {
+    modalReturnFocus = document.activeElement;
     modalTitle.textContent = title;
     modalText.textContent = text;
     modalConfirm.textContent = confirmText;
@@ -790,8 +793,11 @@
   }
 
   function closeModal() {
+    const target = modalReturnFocus && document.contains(modalReturnFocus) ? modalReturnFocus : null;
     modalEl.hidden = true;
     state.modalConfirm = null;
+    modalReturnFocus = null;
+    if (target) focusQuietly(target);
   }
 
   /* ---------- آفلاین و ذخیره‌سازی ---------- */
@@ -891,7 +897,43 @@
     updateNav("");
   }
 
-  function renderRoute() {
+  function escapeSelectorAttr(value) {
+    return String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  }
+
+  function captureFocusSelector(element) {
+    const el = element;
+    if (!el || el === document.body || el === document.documentElement) return "";
+    const tag = el.tagName ? el.tagName.toLowerCase() : "";
+    if (!tag) return "";
+    const attrs = Array.from(el.attributes || []).filter((attr) =>
+      attr.name === "id" || attr.name.startsWith("data-") || (tag === "input" && attr.name === "value")
+    );
+    if (!attrs.length) return "";
+    const build = (list) => tag + list.map((attr) => `[${attr.name}="${escapeSelectorAttr(attr.value)}"]`).join("");
+    const selector = build(attrs);
+    try {
+      if (document.querySelectorAll(selector).length === 1) return selector;
+    } catch (error) {
+      /* نادیده بگیر */
+    }
+    return "";
+  }
+
+  function focusQuietly(element) {
+    if (!element || typeof element.focus !== "function") return;
+    try {
+      element.focus({ preventScroll: true });
+    } catch (error) {
+      try { element.focus(); } catch (ignored) { /* نادیده بگیر */ }
+    }
+  }
+
+  function renderRoute(options = {}) {
+    const opts = options && typeof options === "object" ? options : {};
+    const preserve = opts.preserve === true;
+    const savedScroll = preserve ? window.scrollY : 0;
+    const focusSelector = preserve ? (opts.focus || captureFocusSelector(document.activeElement)) : "";
     if (state.loading) {
       renderLoadingState();
       return;
@@ -962,7 +1004,32 @@
     }
 
     updateNav(nav);
-    window.scrollTo(0, 0);
+    if (preserve) {
+      let scrolled = false;
+      if (opts.scrollToSelector) {
+        const target = document.querySelector(opts.scrollToSelector);
+        if (target) {
+          const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - 76);
+          window.scrollTo(0, top);
+          scrolled = true;
+        }
+      }
+      if (!scrolled) window.scrollTo(0, savedScroll);
+      if (opts.focusFirstInSelector) {
+        const scope = document.querySelector(opts.focusFirstInSelector);
+        const first = scope && scope.querySelector('button:not([disabled]), input:not([disabled]), a[href], select, textarea, summary');
+        if (first) {
+          focusQuietly(first);
+          return;
+        }
+      }
+      if (focusSelector) {
+        const el = document.querySelector(focusSelector);
+        if (el) focusQuietly(el);
+      }
+    } else {
+      window.scrollTo(0, 0);
+    }
   }
 
   /* ---------- صفحهٔ اصلی ---------- */
@@ -1088,6 +1155,7 @@
       }
     }
     savePlan(plan);
+    syncLabTabChecks();
   }
   function recordPlanEpisode(episode) {
     if (!episode) return;
@@ -1216,6 +1284,14 @@
       <div class="lab-steps">${steps.map((step, i) => `<div class="lab-step"><b>قدم ${toFa(i + 1)}</b><br>${step}</div>`).join("")}</div>`;
   }
 
+  function syncLabTabChecks() {
+    const done = labsDoneSet();
+    LAB_TABS.forEach((tab) => {
+      const btn = document.querySelector(`[data-lab-tab="${tab.id}"]`);
+      if (btn) btn.textContent = tab.label + (done.has(tab.id) ? " ✓" : "");
+    });
+  }
+
   function labsHTML() {
     const done = labsDoneSet();
     const tabs = LAB_TABS.map((tab) => `<button type="button" class="choice-btn${activeLab === tab.id ? " is-selected" : ""}" data-lab-tab="${tab.id}" aria-pressed="${activeLab === tab.id}">${tab.label}${done.has(tab.id) ? " ✓" : ""}</button>`).join("");
@@ -1267,6 +1343,11 @@
   function wsGallery() {
     const saved = builderState();
     return Array.isArray(saved.gallery) ? saved.gallery : [];
+  }
+  function wsGalleryHTML(gallery) {
+    return gallery.length
+      ? gallery.map((item) => `<figure class="ws-gallery-item">${item.img ? `<img src="${item.img}" alt="کارت محصول ${esc(item.name)}" />` : ""}<figcaption>${esc(item.name)} — نسخه ${toFa(item.version || 1)} — دقت ${item.score === null || item.score === undefined ? "—" : toFa(item.score) + " از " + toFa(4)} — ${esc(item.date || "")}</figcaption></figure>`).join("")
+      : `<p class="robo-card__muted">هنوز محصولی نساخته‌ای.</p>`;
   }
   function builderHTML() {
     const labels = ws.labels;
@@ -1320,7 +1401,7 @@
         <button type="button" class="btn btn--gold lab-guess" data-ws-go="5">برویم سراغ کارت محصول</button>`;
     }
     const gallery = wsGallery();
-    const galleryHTML = gallery.length ? gallery.map((item) => `<figure class="ws-gallery-item">${item.img ? `<img src="${item.img}" alt="کارت محصول ${esc(item.name)}" />` : ""}<figcaption>${esc(item.name)} — نسخه ${toFa(item.version || 1)} — دقت ${item.score === null || item.score === undefined ? "—" : toFa(item.score) + " از " + toFa(4)} — ${esc(item.date || "")}</figcaption></figure>`).join("") : `<p class="robo-card__muted">هنوز محصولی نساخته‌ای.</p>`;
+    const galleryHTML = wsGalleryHTML(gallery);
     const panels = {
       1: `<h3>قدم ۱ — مأموریت امروز</h3>
         <div class="lab-mission">نشریه مدرسه هر هفته صدها عکس می‌گیرد. عکس‌ها قاطی شده‌اند: بعضی <b>طبیعت</b>‌اند و بعضی <b>فناوری</b>. مأموریت تو: یک <b>مرتب‌ساز عکس</b> بسازی که عکس تازه را خودش در دسته درست بگذارد.</div>
@@ -1349,7 +1430,7 @@
       5: `<h3>قدم ۵ — کارت محصول تو</h3>
         <p>برای محصولت اسم انتخاب کن. کارت محصول با اسم، دقت امتحان و تعداد داده‌ات ساخته می‌شود؛ می‌توانی دانلودش کنی و در گالری کارگاه ذخیره می‌شود.</p>
         <input type="text" id="ws-prod-name" class="ws-input" maxlength="24" value="${esc(ws.productName)}" aria-label="اسم محصول" />
-        <button type="button" class="btn btn--gold lab-guess" data-ws-card>کارت محصولم را بساز</button>
+        <button type="button" class="btn btn--gold lab-guess" data-ws-card aria-disabled="${ws.cardMade}">${ws.cardMade ? "کارت محصول ساخته شد ✓" : "کارت محصولم را بساز"}</button>
         <canvas id="ws-card-canvas" width="800" height="500" class="ws-canvas" hidden></canvas>
         <button type="button" class="btn btn--ghost lab-guess" data-ws-download hidden>دانلود کارت محصول</button>
         <div class="lab-result" id="ws-done-box" role="status" hidden></div>
@@ -1363,7 +1444,7 @@
           <figure class="robo-section-head"><img src="assets/sections/section-workshop.webp" alt="روبو، سارا و کیان روبه دوربین در کارگاه چوبی و مسی سازنده" width="1280" height="720" loading="lazy" decoding="async" /><figcaption>سارا می‌سازد، کیان آزمایش می‌کند و روبو قانون ایمنی را یادآوری می‌کند.</figcaption></figure>
           <h2 class="robo-card__title">🛠️ کارگاه سازنده روبو</h2>
           <p class="robo-card__muted">اینجا آزمایش نمی‌کنی؛ یک محصول واقعی می‌سازی، امتحانش می‌کنی و کارت محصولت را ذخیره می‌کنی.</p>
-          <button type="button" class="btn btn--ghost btn--sm" data-ws-bigtext aria-pressed="${ws.bigText}">بزرگ‌تر کردن متن</button>
+          <button type="button" class="btn btn--ghost btn--sm" data-ws-bigtext aria-pressed="${ws.bigText}">${ws.bigText ? "کوچک‌کردن متن" : "بزرگ‌تر کردن متن"}</button>
           <div class="ws-roles"><div><b>سارا</b><br>می‌سازد</div><div><b>کیان</b><br>امتحان می‌کند</div><div><b>روبو</b><br>قانون ایمنی را یادآوری می‌کند</div></div>
           <p class="robo-card__muted">نقش‌ها ثابت نیستند؛ دفعه بعد سارا امتحان می‌کند و کیان می‌سازد.</p>
           <div class="ws-steps">${steps}</div>
@@ -1943,6 +2024,7 @@
   function updateBookView(episode, options = {}) {
     const host = document.getElementById("book-reader");
     if (!host || !state.book) return;
+    const keepFocus = captureFocusSelector(document.activeElement);
     host.innerHTML = bookPageHTML(episode, state.book.page, state.book.finished);
     const header = document.querySelector(".book-head");
     if (header && state.read.has(episode.id) && !header.querySelector(".book-head__read")) {
@@ -1951,6 +2033,12 @@
         `<span class="status-pill status-pill--read book-head__read">${ICONS.check} خوانده‌ای</span>`
       );
     }
+    let restore = keepFocus ? document.querySelector(keepFocus) : null;
+    if (restore && restore.disabled) restore = null;
+    if (!restore && keepFocus && keepFocus.indexOf("data-book-next") !== -1) restore = document.querySelector("[data-book-finish]");
+    if (!restore && keepFocus && keepFocus.indexOf("data-book-finish") !== -1) restore = document.querySelector(".book-finish [data-book-prev]");
+    if (!restore && keepFocus && keepFocus.indexOf("data-book-prev") !== -1) restore = document.querySelector("[data-book-next]:not([disabled])");
+    if (restore) focusQuietly(restore);
     if (options.scroll !== false) window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -2244,11 +2332,12 @@
 
   function bindEvents() {
     injectExamStyles();
-    window.addEventListener("hashchange", renderRoute);
-    window.addEventListener("robo-auth-change", () => {
+    window.addEventListener("hashchange", () => renderRoute());
+    window.addEventListener("robo-auth-change", (event) => {
       if (state.loading || state.error) return;
       loadBestBadge();
-      renderRoute();
+      const reason = event && event.detail && event.detail.reason;
+      renderRoute({ preserve: true, focus: reason === "login" || reason === "logout" ? "#robo-auth button" : "" });
     });
 
     window.addEventListener("online", () => {
@@ -2263,13 +2352,28 @@
     document.addEventListener("click", (event) => {
       const target = event.target;
 
+      const sameHashLink = target.closest('a[href^="#/"]');
+      if (sameHashLink && sameHashLink.getAttribute("href") === location.hash) {
+        event.preventDefault();
+        window.scrollTo(0, 0);
+        return;
+      }
+
       const labTab = target.closest("[data-lab-tab]");
-      if (labTab) { activeLab = labTab.dataset.labTab; renderRoute(); return; }
+      if (labTab) { activeLab = labTab.dataset.labTab; renderRoute({ preserve: true }); return; }
       const trainPick = target.closest("[data-train-pick]");
       if (trainPick) {
         const index = Number(trainPick.dataset.trainPick);
-        if (trainPicks.has(index)) trainPicks.delete(index); else trainPicks.add(index);
-        renderRoute();
+        if (trainPicks.has(index)) {
+          trainPicks.delete(index);
+        } else if (trainPicks.size >= 6) {
+          const r = document.getElementById("train-lab-result");
+          if (r) r.textContent = "فقط ۶ عکس برای آموزش انتخاب کن؛ اول یکی از انتخاب‌هایت را بردار.";
+          return;
+        } else {
+          trainPicks.add(index);
+        }
+        renderRoute({ preserve: true });
         return;
       }
       if (target.closest("[data-train-lab]")) {
@@ -2287,14 +2391,14 @@
       if (promptLab) {
         promptLabState[promptLab.dataset.promptLab] = promptLab.dataset.promptValue;
         if (Object.keys(promptLabState).length === 3) markLabDone("prompt");
-        renderRoute();
+        renderRoute({ preserve: true });
         return;
       }
       const newsCheck = target.closest("[data-news-check]");
       if (newsCheck) {
         const index = Number(newsCheck.dataset.newsCheck);
         if (newsChecks.has(index)) newsChecks.delete(index); else newsChecks.add(index);
-        renderRoute();
+        renderRoute({ preserve: true });
         return;
       }
       if (target.closest("[data-news-decision]")) {
@@ -2313,7 +2417,7 @@
         privacyTouched.add(index);
         const dangerousSent = Array.from(privacySend).some((i) => PRIVACY_ITEMS[i].risk >= 35);
         if (privacyTouched.size === PRIVACY_ITEMS.length && !dangerousSent) markLabDone("privacy");
-        renderRoute();
+        renderRoute({ preserve: true });
         return;
       }
       const agentLab = target.closest("[data-agent-lab]");
@@ -2321,7 +2425,7 @@
         const key = agentLab.dataset.agentLab;
         if (agentLabState[key] === agentLab.dataset.agentValue) delete agentLabState[key];
         else agentLabState[key] = agentLab.dataset.agentValue;
-        renderRoute();
+        renderRoute({ preserve: true });
         return;
       }
       if (target.closest("[data-run-agent-lab]")) {
@@ -2339,30 +2443,26 @@
       if (planLevel) {
         state.level = planLevel.dataset.planLevel === "2" ? "2" : "1";
         writeJSON(KEYS.level, state.level);
-        renderRoute();
+        renderRoute({ preserve: true });
         return;
       }
       const wsLabel = target.closest("[data-ws-label]");
       if (wsLabel) {
         ws.labels[Number(wsLabel.dataset.wsLabel)] = wsLabel.dataset.wsValue;
-        renderRoute();
+        renderRoute({ preserve: true });
         return;
       }
-      if (target.closest("[data-ws-bigtext]")) { ws.bigText = !ws.bigText; renderRoute(); return; }
+      if (target.closest("[data-ws-bigtext]")) { ws.bigText = !ws.bigText; renderRoute({ preserve: true }); return; }
       const wsGo = target.closest("[data-ws-go]");
-      if (wsGo) { ws.step = Number(wsGo.dataset.wsGo); renderRoute(); return; }
+      if (wsGo) {
+        ws.step = Number(wsGo.dataset.wsGo);
+        renderRoute({ preserve: true, scrollToSelector: ".robo-builder .lab-panel", focusFirstInSelector: ".robo-builder .lab-panel" });
+        return;
+      }
       if (target.closest("[data-ws-build]")) {
         if (ws.labels.some((x) => !x)) return;
         ws.step = 3; ws.tested = false; ws.score = null;
-        renderRoute();
-        return;
-      }
-      const wsPred = target.closest("[data-ws-pred]");
-      if (wsPred) { ws.prediction = Number(wsPred.dataset.wsPred); return; }
-      const wsSelf = target.closest("[data-ws-self]");
-      if (wsSelf) {
-        const i = Number(wsSelf.dataset.wsSelf);
-        if (wsSelf.checked) ws.self.add(i); else ws.self.delete(i);
+        renderRoute({ preserve: true, scrollToSelector: ".robo-builder .lab-panel", focusFirstInSelector: ".robo-builder .lab-panel" });
         return;
       }
       if (target.closest("[data-ws-test]")) {
@@ -2379,10 +2479,14 @@
         };
         ws.score = WS_TEST.filter((x) => ((acc(x.real) >= 0.75 && Math.min(n, t) >= 3) ? x.real : (n >= t ? "nature" : "tech")) === x.real).length;
         ws.tested = true;
-        renderRoute();
+        renderRoute({ preserve: true });
         return;
       }
       if (target.closest("[data-ws-card]")) {
+        if (ws.cardMade) {
+          showToast("کارت این محصول ساخته شده است؛ برای نسخهٔ بعدی دکمهٔ «نسخهٔ بعدی را با داده بهتر بساز» را بزن.");
+          return;
+        }
         const input = document.getElementById("ws-prod-name");
         const name = (input && input.value.trim()) || "محصول من";
         ws.productName = name;
@@ -2418,6 +2522,13 @@
         saved.modelDone = true;
         writeJSON(KEYS.builder, saved);
         ws.cardMade = true;
+        const galleryEl = document.querySelector(".ws-gallery");
+        if (galleryEl) galleryEl.innerHTML = wsGalleryHTML(saved.gallery || []);
+        const cardBtn = document.querySelector("[data-ws-card]");
+        if (cardBtn) {
+          cardBtn.textContent = "کارت محصول ساخته شد ✓";
+          cardBtn.setAttribute("aria-disabled", "true");
+        }
         const doneBox = document.getElementById("ws-done-box");
         if (doneBox) {
           doneBox.hidden = false;
@@ -2438,7 +2549,7 @@
       }
       if (target.closest("[data-ws-restart]")) {
         ws.step = 2; ws.labels = Array(8).fill(null); ws.prediction = null; ws.score = null; ws.tested = false; ws.self = new Set(); ws.cardMade = false;
-        renderRoute();
+        renderRoute({ preserve: true, scrollToSelector: ".robo-builder .lab-panel", focusFirstInSelector: ".robo-builder .lab-panel" });
         return;
       }
 
@@ -2487,14 +2598,24 @@
         if (!episode || !isExamEpisode(episode)) return;
         const attempt = ensureExam(episode);
         const questions = examQuestions(episode);
-        const index = questions.findIndex((item) => item.page === Number(examOption.dataset.examPage));
+        const examPage = Number(examOption.dataset.examPage);
+        const index = questions.findIndex((item) => item.page === examPage);
         const option = Number(examOption.dataset.examOption);
         if (index < 0 || attempt.locked[index] || !(option >= 0 && option <= 3)) return;
         attempt.answers[index] = option;
         attempt.completedAt = null;
         attempt.score = null;
         saveExamAttempt();
-        updateBookView(episode, { scroll: false });
+        document.querySelectorAll("[data-exam-option]").forEach((btn) => {
+          if (Number(btn.dataset.examPage) !== examPage) return;
+          const active = Number(btn.dataset.examOption) === option;
+          btn.classList.toggle("is-selected", active);
+          btn.setAttribute("aria-checked", active ? "true" : "false");
+        });
+        const hint = examOption.closest(".exam-box")?.querySelector(".exam-box__hint");
+        if (hint) hint.textContent = "انتخابت ثبت موقت شد؛ تا پیش از رفتن به صفحهٔ بعد می‌توانی عوضش کنی.";
+        const nextBtn = document.querySelector("[data-book-next]");
+        if (nextBtn) nextBtn.disabled = false;
         return;
       }
 
@@ -2606,7 +2727,13 @@
       if (filterBtn) {
         state.filter = filterBtn.dataset.filter;
         const page = document.getElementById("episodes-page");
-        if (page) page.outerHTML = renderEpisodes();
+        if (page) {
+          const y = window.scrollY;
+          page.outerHTML = renderEpisodes();
+          window.scrollTo(0, y);
+          const newBtn = document.querySelector(`[data-filter="${state.filter}"]`);
+          if (newBtn) focusQuietly(newBtn);
+        }
         return;
       }
 
@@ -2637,7 +2764,7 @@
       if (setLevel) {
         state.level = setLevel.dataset.setLevel === "2" ? "2" : "1";
         writeJSON(KEYS.level, state.level);
-        renderRoute();
+        renderRoute({ preserve: true });
         return;
       }
 
@@ -2664,7 +2791,7 @@
             clearDailyTimer();
             writeJSON(KEYS.plan, { days: {} });
             writeJSON(KEYS.pathBadges, []);
-            renderRoute();
+            renderRoute({ preserve: true });
             showToast("پیشرفت مطالعه بازنشانی شد.");
           },
         });
@@ -2693,7 +2820,7 @@
             } catch (error) {
               /* نادیده بگیر */
             }
-            renderRoute();
+            renderRoute({ preserve: true });
             showToast("محتوای ذخیره‌شده برای آفلاین پاک شد.");
           },
         });
@@ -2740,6 +2867,25 @@
           input.focus();
         }
       }
+    });
+
+    document.addEventListener("change", (event) => {
+      const target = event.target;
+      const wsPred = target.closest("[data-ws-pred]");
+      if (wsPred) {
+        ws.prediction = Number(wsPred.dataset.wsPred);
+        if (ws.tested) renderRoute({ preserve: true });
+        return;
+      }
+      const wsSelf = target.closest("[data-ws-self]");
+      if (wsSelf) {
+        const i = Number(wsSelf.dataset.wsSelf);
+        if (wsSelf.checked) ws.self.add(i); else ws.self.delete(i);
+      }
+    });
+
+    document.addEventListener("input", (event) => {
+      if (event.target && event.target.id === "ws-prod-name") ws.productName = event.target.value;
     });
 
     document.addEventListener("keydown", (event) => {

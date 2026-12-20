@@ -44,14 +44,14 @@
     };
     try { localStorage.setItem(STORE_KEY, JSON.stringify(session)); } catch {}
     renderAccount();
-    window.dispatchEvent(new CustomEvent('robo-auth-change'));
+    window.dispatchEvent(new CustomEvent('robo-auth-change', { detail: { reason: 'login' } }));
     return session;
   }
   function clearSession() {
     session = null;
     try { localStorage.removeItem(STORE_KEY); } catch {}
     renderAccount();
-    window.dispatchEvent(new CustomEvent('robo-auth-change'));
+    window.dispatchEvent(new CustomEvent('robo-auth-change', { detail: { reason: 'logout' } }));
   }
 
   async function recordSeasonBadge(badge) {
@@ -64,7 +64,7 @@
     session.badge = (data && data.user_metadata && data.user_metadata.season1_badge) || badge;
     try { localStorage.setItem(STORE_KEY, JSON.stringify(session)); } catch {}
     renderAccount();
-    window.dispatchEvent(new CustomEvent('robo-auth-change'));
+    window.dispatchEvent(new CustomEvent('robo-auth-change', { detail: { reason: 'badge' } }));
     return session.badge;
   }
 
@@ -163,10 +163,10 @@
     .robo-auth__out{font:inherit;font-weight:700;font-size:13px;cursor:pointer;border-radius:999px;padding:8px 14px;
       color:#ffd9d9;background:rgba(255,107,107,.14);border:1px solid rgba(255,107,107,.5);white-space:nowrap}
     .robo-auth__out:hover{background:rgba(255,107,107,.28)}
-    .robo-auth-overlay{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;
-      padding:18px;background:rgba(3,12,20,.72);backdrop-filter:blur(6px)}
+    .robo-auth-overlay{position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-start;justify-content:center;
+      padding:18px;overflow-y:auto;-webkit-overflow-scrolling:touch;background:rgba(3,12,20,.72);backdrop-filter:blur(6px)}
     .robo-auth-overlay[hidden]{display:none}
-    .robo-auth-card{width:min(400px,100%);border-radius:24px;padding:26px 24px 22px;color:#eafff5;position:relative;
+    .robo-auth-card{width:min(400px,100%);margin:auto;flex:none;border-radius:24px;padding:26px 24px 22px;color:#eafff5;position:relative;
       background:linear-gradient(160deg,#0d2b3a,#081a2e 60%,#0a2436);border:1px solid rgba(61,255,176,.35);
       box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.04) inset;font-family:inherit}
     .robo-auth-card h2{margin:0 0 4px;font-size:22px;text-align:center}
@@ -193,10 +193,10 @@
     .robo-auth-submit:disabled{opacity:.6;cursor:wait}
     .robo-auth-switch{margin:14px 0 0;text-align:center;font-size:14px;color:#a9d8c8}
     .robo-auth-switch button{font:inherit;font-weight:800;cursor:pointer;border:0;background:none;color:#3dffb0;padding:0}
-    @media (max-width:560px){.robo-auth__btn{padding:8px 11px;font-size:13px}.robo-auth__user{max-width:104px;font-size:13px}}
+    @media (max-width:560px){.robo-auth{gap:4px}.robo-auth__btn{padding:8px 9px;font-size:12px;min-height:40px}.robo-auth__user{max-width:104px;font-size:12px;padding:7px 9px}.robo-auth__out{padding:7px 8px;font-size:12px;min-height:40px}}
   `;
 
-  let accountEl, overlay, form, userInput, passInput, errBox, submitBtn, titleEl, subEl, switchEl;
+  let accountEl, overlay, form, userInput, passInput, errBox, submitBtn, titleEl, subEl, switchEl, authOpener = null;
 
   function buildUI() {
     const style = document.createElement('style');
@@ -276,7 +276,7 @@
       btn.type = 'button';
       btn.className = 'robo-auth__btn';
       btn.textContent = '👤 ورود / ساخت حساب';
-      btn.addEventListener('click', () => openModal('login'));
+      btn.addEventListener('click', () => openModal('login', btn));
       accountEl.appendChild(btn);
     }
   }
@@ -302,8 +302,25 @@
     showError('');
   }
 
-  function openModal(next) { setMode(next || 'login'); overlay.hidden = false; setTimeout(() => userInput.focus(), 30); }
-  function closeModal() { overlay.hidden = true; passInput.value = ''; showError(''); }
+  function focusQuietly(el) {
+    if (!el || typeof el.focus !== 'function') return;
+    try { el.focus({ preventScroll: true }); } catch { try { el.focus(); } catch {} }
+  }
+  function openModal(next, trigger) {
+    authOpener = trigger || document.activeElement;
+    setMode(next || 'login');
+    overlay.hidden = false;
+    setTimeout(() => focusQuietly(userInput), 30);
+  }
+  function closeModal() {
+    if (overlay.hidden) return;
+    const target = authOpener && document.contains(authOpener) ? authOpener : accountEl && accountEl.querySelector('button');
+    overlay.hidden = true;
+    passInput.value = '';
+    showError('');
+    authOpener = null;
+    focusQuietly(target);
+  }
   function showError(text) { errBox.textContent = text; errBox.classList.toggle('show', !!text); }
 
   async function onSubmit(e) {

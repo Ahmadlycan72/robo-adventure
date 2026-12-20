@@ -142,3 +142,9 @@ body::before{
 @media(prefers-reduced-motion:reduce){
   .hero__bg,.stars,.progress-card::before{animation:none!important}
 }
+/* سربرگ جمع‌وجور موبایل: لوگو و عنوان برند کامل دیده می‌شوند */
+@media(max-width:560px){
+  .brand__logo,.brand__logo img{width:30px;height:30px}
+  .brand__logo{border-radius:11px}
+  .brand__text strong{font-size:.80rem}
+}
