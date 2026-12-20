@@ -2860,3 +2860,14 @@ button:disabled{opacity:.45}
 @media (max-width: 340px) {
   .brand__text { display: none; }
 }
+
+/* نسخهٔ اپ: یک خط کوچک و خوانا در پایین صفحه اصلی و صفحهٔ امکانات */
+.app-version {
+  margin: 18px 0 4px;
+  text-align: center;
+  font-size: .8rem;
+  font-weight: 700;
+  line-height: 1.9;
+  letter-spacing: .01em;
+  color: var(--muted);
+}
