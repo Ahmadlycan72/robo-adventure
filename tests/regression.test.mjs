@@ -144,6 +144,121 @@ test("mobile bottom dock clears content and respects safe-area", () => {
   assert.match(css, /body::after\s*\{/);
 });
 
+test("mission 1 options are balanced, plausible and hide the answer key", () => {
+  const sandbox = { window: {} };
+  vm.runInNewContext(read("assets/mission1-data.js"), sandbox);
+  const d = sandbox.window.ROBO_M1_DATA;
+  assert.equal(d.SECTIONS.length, 7);
+  assert.equal(d.RESERVE.coins, 2);
+  assert.equal(d.RESERVE.energy, 1);
+  const banned = /(فروش|پنهان‌کردن|سرزنش|نادیده گرفتن|بی‌خیال|هرگز|هیچ|همیشه|کاملاً|قطعاً|صددرصد|صد درصد|حتماً|مطلق)/;
+  let correctCoins = 0;
+  let correctEnergy = 0;
+  let optionCount = 0;
+  for (const section of d.SECTIONS) {
+    assert.equal(section.options.length, 6, `section ${section.id} must keep 6 options`);
+    assert.equal(section.options.filter((opt) => opt.correct).length, 3, `section ${section.id} must keep 3 correct options`);
+    assert.equal(section.options.filter((opt) => !opt.correct).length, 3, `section ${section.id} must keep 3 plausible wrong options`);
+    for (const opt of section.options) {
+      if (opt.correct) {
+        assert.ok(opt.help, `${opt.id} correct option needs help text`);
+        correctCoins += opt.cost[0];
+        correctEnergy += opt.cost[1];
+      } else {
+        assert.ok(!opt.help, `${opt.id} wrong option should not ship answer help`);
+      }
+    }
+    for (const level of [1, 2]) {
+      const lengths = [];
+      const correctLengths = [];
+      const wrongLengths = [];
+      for (const opt of section.options) {
+        assert.equal(opt.texts[level].length, 2, `${opt.id} needs two text variants`);
+        if (opt.correct) {
+          assert.ok(opt.help && opt.help[level], `${opt.id} correct option needs help text`);
+        } else {
+          wrongLengths.push(...opt.texts[level].map((text) => text.length));
+        }
+        for (const text of opt.texts[level]) {
+          lengths.push(text.length);
+          if (opt.correct) correctLengths.push(text.length);
+          assert.doesNotMatch(text, banned, `${opt.id} option text should avoid obvious cue words`);
+        }
+        assert.ok(opt.outcome && opt.outcome[level], `${opt.id} needs outcome text`);
+        if (section.id === 2) assert.ok(opt.info && opt.info.length > 15, `${opt.id} sensor card needs neutral strength/weakness info`);
+      }
+      assert.ok(Math.max(...lengths) - Math.min(...lengths) <= 22, `section ${section.id} level ${level} option lengths should stay balanced`);
+      const corrAvg = correctLengths.reduce((a, b) => a + b, 0) / correctLengths.length;
+      const wrongAvg = wrongLengths.reduce((a, b) => a + b, 0) / wrongLengths.length;
+      assert.ok(Math.abs(corrAvg - wrongAvg) <= 8, `section ${section.id} level ${level} correct/wrong average length should stay close`);
+    }
+    assert.ok(section.hint && section.hint.think && section.hint.limited && section.hint.direct, `section ${section.id} needs 3-step hints`);
+    assert.doesNotMatch(section.hint.direct, /c[0-9]-|s[0-9]-|r[0-9]-|m[0-9]-|p[0-9]-|t[0-9]-|d[0-9]-/, "direct hint must not name option ids");
+    assert.doesNotMatch(section.hint.think + section.hint.limited, /درست است|غلط است|گزینهٔ درست/, "mid-mission hints must not reveal correctness");
+    optionCount += section.options.length;
+  }
+  assert.equal(optionCount, 42);
+  assert.equal(d.TOTALS.coins - correctCoins, d.RESERVE.coins, "correct path must leave the 2-coin maintenance reserve");
+  assert.equal(d.TOTALS.energy - correctEnergy, d.RESERVE.energy, "correct path must leave the 1-energy maintenance reserve");
+  for (const ev of d.SIM_EVENTS) {
+    assert.ok(ev.predict && ev.predict.question && ev.predict.options.length === 3, `${ev.id} needs a neutral prediction before moving on`);
+    assert.ok(ev.predict.options.some((opt) => opt.tag === "safe"), `${ev.id} needs a safe prediction option`);
+    for (const opt of ev.predict.options) assert.ok(opt.id && opt.tag && opt.label && opt.label.length > 10);
+  }
+  assert.ok(d.GLOSSARY.some((g) => g.term === "حریم خصوصی") && d.GLOSSARY.some((g) => g.term === "حالت امن موقت") && d.GLOSSARY.some((g) => g.term === "کالیبراسیون"));
+  assert.ok(d.GLOSSARY.some((g) => /خطای معمولی/.test(g.term)) && d.GLOSSARY.some((g) => /هشدار اشتباه/.test(g.term)) && d.GLOSSARY.some((g) => /خطر دیده‌نشده/.test(g.term)) && d.GLOSSARY.some((g) => /سوگیری/.test(g.term)));
+  assert.equal(d.TRANSFER.questions.length, 3);
+  for (const q of d.TRANSFER.questions) {
+    assert.equal(q.options.length, 3);
+    assert.equal(q.options.filter((opt) => opt.ok).length, 1);
+  }
+  assert.ok(d.WORKSHOP.limitations.length >= 3 && d.WORKSHOP.nextStepPrompt);
+  assert.ok(d.MISSION_MEDIA.includes("assets/s2/scene-awake.webp"));
+});
+
+test("mission 1 logic keeps hidden answers, stepwise hints, fair motion rescue, reserve, grades and transfer", () => {
+  const mission = read("assets/mission1.js");
+  const data = read("assets/mission1-data.js");
+  const engine = read("assets/s2/engine.js");
+  const app = read("assets/app.js");
+  assert.match(mission, /function sectionGuideHTML/);
+  assert.match(mission, /const directAllowed = state\.failedAttempts >= 2/);
+  assert.match(mission, /function motionRescued/);
+  assert.match(mission, /opt\.id === "s3-motion" && rescuedMotion/);
+  assert.match(mission, /const success = allCorrectSelected && !anyWrongSelected && !reserveShort && mistakes\.length === 0/);
+  assert.match(mission, /const reserveShort = reserveBelow\(coinsLeft, energyLeft\)/);
+  assert.match(mission, /label: "کامل"/);
+  assert.match(mission, /label: "نیمه‌کامل"/);
+  assert.match(mission, /label: "نیازمند اصلاح"/);
+  assert.match(mission, /درجهٔ شهر: نیمه‌روشن \/ ناتمام/);
+  assert.match(mission, /درجهٔ شهر: آشفته/);
+  assert.match(mission, /grade\.grade === "semi" \? "semi" : "chaos"/);
+  assert.match(mission, /function transferHTML/);
+  assert.match(mission, /function workshopHTML/);
+  assert.match(mission, /childLimitation/);
+  assert.match(mission, /childNextStep/);
+  assert.match(mission, /function simPredictionCompareHTML/);
+  assert.match(mission, /function toggleSimPrediction/);
+  assert.match(mission, /state\.phase !== "simulator"/);
+  assert.match(mission, /data-action="sim-predict"/);
+  assert.match(mission, /speechSynthesis/);
+  assert.match(mission, /خواندن با قابلیت مرورگر/);
+  assert.match(mission, /مدل یادگیرنده/);
+  assert.match(mission, /برج مدل یادگیرنده ندارد/);
+  assert.match(mission, /بازهٔ کلی هزینهٔ هفت بخش/);
+  assert.match(mission, /ذخیرهٔ نگهداری/);
+  assert.doesNotMatch(mission + data + engine, /هر سه انتخاب درست|۳ گزینهٔ درست|سه گزینهٔ درست|۳ درست و ۳ غلط/);
+  assert.doesNotMatch(data, /برج از اشتباه‌های واقعی یاد می‌گیرد/);
+  assert.match(data, /برج از روی گزارش اشتباه‌ها اصلاح می‌شود/);
+  assert.doesNotMatch(mission.slice(mission.indexOf("function optionsGridHTML"), mission.indexOf("function renderMapHTML")), /درست|غلط|correct/);
+  assert.match(app, /const safety = false;/);
+  assert.match(app, /const uncertain = false;/);
+  assert.match(app, /در مسیر ساخت شهر/);
+  assert.match(app, /نمایشگاه پایانی تا کامل‌شدن همهٔ مأموریت‌های فصل باز نمی‌شود/);
+  assert.match(app, /محدودیت انتخابی کودک/);
+  assert.match(app, /قدم بعدی به زبان کودک/);
+});
+
 test("Persian visible strings use half-space and avoid the reported glued forms", () => {
   const glued = ["ماجراجوییهای", "جزیرههای", "سازندهها", "شبیهساز", "تمامکردن", "تمیزکردن", "فکرکردن", "خبرکردن", "گیرکردن", "بازکردن", "تأییدشده", "تعمیرشده", "پیشنهادشده"];
   const files = [...uiFiles, ...walk("data").filter((name) => name.endsWith(".json"))];

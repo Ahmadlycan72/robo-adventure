@@ -11,7 +11,7 @@
   const KEYS = {
     products: "robo:s2:products:v1",
     progress: "robo:s2:progress:v1",
-    mediaCache: "robo-trial-media-v6",
+    mediaCache: "robo-trial-media-v7",
   };
 
   /* هفت سامانهٔ فصل دوم: فقط مأموریت ۱ ساخته شده است؛ بقیه قفل «در ساخت»اند و محتوای جعلی ندارند. */
@@ -386,7 +386,7 @@
         </div>
         <div class="final-actions">
           <button type="button" class="btn btn--primary btn--block btn--lg" data-action="final-next">${esc(next)}</button>
-          <p class="fixed-note">${esc(opts.successNote || "این عکس موفقیت فقط وقتی دیده می‌شود که هر سه انتخاب درست این بخش زده شده باشد و هیچ انتخاب اشتباهی در آن نباشد.")}</p>
+          <p class="fixed-note">${esc(opts.successNote || "این عکس موفقیت فقط وقتی دیده می‌شود که همهٔ انتخاب‌های درست این بخش انجام شده باشد و انتخاب اشتباهی در آن نباشد.")}</p>
         </div>
       </section>`;
     }

@@ -18,6 +18,7 @@
   const TOTAL_SECTIONS = D.SECTIONS.length;
   const TOTAL_COINS = D.TOTALS.coins;
   const TOTAL_ENERGY = D.TOTALS.energy;
+  const RESERVE = D.RESERVE || { coins: 2, energy: 1 };
   const MAX_ATTEMPTS_KEPT = 50;
   const PHASES = ["intro", "section", "simulator", "prediction", "final"];
   const ASSETS = {
@@ -166,7 +167,7 @@
     return section.options.filter((opt) => set.has(opt.id)).map((opt) => opt.id);
   }
 
-  /* یک بخش فقط وقتی «کامل» است که هر سه انتخاب درستش زده شده باشد و هیچ انتخاب اشتباهی در آن نباشد. */
+  /* یک بخش فقط وقتی «کامل» است که همهٔ انتخاب‌های درستش انجام شده باشد و انتخاب اشتباهی در آن نباشد. */
   function computeSuccessSections(confirmed) {
     const out = [];
     for (const section of D.SECTIONS) {
@@ -280,12 +281,64 @@
       confirmed: {},
       draft: [],
       simIndex: 0,
+      simPredictions: {},
+      hints: {},
       prediction: [],
+      transfer: { answers: {}, submitted: false },
+      workshop: { limitationId: "", nextStepText: "", saved: false, savedAt: null },
       lastResult: null,
       finalStep: 0,
       badges: { builder: false, safety: false, uncertain: false },
       runSeed: "",
     };
+  }
+
+  function normalizeSimPredictions(raw, level) {
+    const out = {};
+    if (!raw || typeof raw !== "object") return out;
+    const events = simEventsForLevel(level);
+    for (const ev of events) {
+      const chosen = raw[ev.id];
+      if (typeof chosen !== "string") continue;
+      const valid = ev.predict && Array.isArray(ev.predict.options) && ev.predict.options.some((item) => item.id === chosen);
+      if (valid) out[ev.id] = chosen;
+    }
+    return out;
+  }
+
+  function normalizeHints(raw) {
+    const out = {};
+    if (!raw || typeof raw !== "object") return out;
+    for (const section of D.SECTIONS) {
+      const value = clamp(parseInt(raw[String(section.id)], 10) || 0, 0, 3);
+      if (value > 0) out[String(section.id)] = value;
+    }
+    return out;
+  }
+
+  function normalizeTransfer(raw) {
+    const out = { answers: {}, submitted: false };
+    if (!raw || typeof raw !== "object") return out;
+    const answers = raw.answers && typeof raw.answers === "object" ? raw.answers : {};
+    if (D.TRANSFER && Array.isArray(D.TRANSFER.questions)) {
+      for (const q of D.TRANSFER.questions) {
+        const value = answers[q.id];
+        if (typeof value === "string" && q.options.some((opt) => opt.id === value)) out.answers[q.id] = value;
+      }
+    }
+    out.submitted = raw.submitted === true && D.TRANSFER.questions.every((q) => !!out.answers[q.id]);
+    return out;
+  }
+
+  function normalizeWorkshop(raw) {
+    const out = { limitationId: "", nextStepText: "", saved: false, savedAt: null };
+    if (!raw || typeof raw !== "object") return out;
+    const limits = D.WORKSHOP && Array.isArray(D.WORKSHOP.limitations) ? D.WORKSHOP.limitations : [];
+    if (typeof raw.limitationId === "string" && limits.some((item) => item.id === raw.limitationId)) out.limitationId = raw.limitationId;
+    out.nextStepText = typeof raw.nextStepText === "string" ? raw.nextStepText.slice(0, 180) : "";
+    out.saved = raw.saved === true && !!out.limitationId && out.nextStepText.trim().length >= 3;
+    out.savedAt = out.saved && typeof raw.savedAt === "string" ? raw.savedAt : null;
+    return out;
   }
 
   function normalizeMistake(raw) {
@@ -365,9 +418,13 @@
       out.draft = currentSection ? cleanIds(currentSection, parsed.draft) : [];
       const events = simEventsForLevel(out.level);
       out.simIndex = clamp(parseInt(parsed.simIndex, 10) || 0, 0, events.length - 1);
+      out.simPredictions = normalizeSimPredictions(parsed.simPredictions, out.level);
+      out.hints = normalizeHints(parsed.hints);
       out.prediction = Array.isArray(parsed.prediction)
         ? D.PREDICTIONS.filter((p) => parsed.prediction.indexOf(p.id) !== -1).map((p) => p.id)
         : [];
+      out.transfer = normalizeTransfer(parsed.transfer);
+      out.workshop = normalizeWorkshop(parsed.workshop);
       out.finalStep = Math.max(0, parseInt(parsed.finalStep, 10) || 0);
       out.badges = {
         builder: !!(parsed.badges && parsed.badges.builder),
@@ -506,6 +563,126 @@
     return draft.coins > rem.coins || draft.energy > rem.energy;
   }
 
+  /* کمترین هزینهٔ ممکنِ هر بخش، برای نمایش بازهٔ کلی هزینه‌های آینده (بدون اشاره به درست یا غلط). */
+  function futureCostRange(fromSectionId = 1) {
+    let minCoins = 0;
+    let minEnergy = 0;
+    for (const section of D.SECTIONS) {
+      if (section.id < fromSectionId) continue;
+      minCoins += Math.min.apply(null, section.options.map((opt) => opt.cost[0]));
+      minEnergy += Math.min.apply(null, section.options.map((opt) => opt.cost[1]));
+    }
+    return { minCoins, minEnergy };
+  }
+
+  function totalRange() {
+    const min = futureCostRange(1);
+    return {
+      minCoins: min.minCoins,
+      minEnergy: min.minEnergy,
+      maxCoins: Math.max(0, TOTAL_COINS - RESERVE.coins),
+      maxEnergy: Math.max(0, TOTAL_ENERGY - RESERVE.energy),
+    };
+  }
+
+  function reserveBelow(coinsLeft, energyLeft) {
+    return coinsLeft < RESERVE.coins || energyLeft < RESERVE.energy;
+  }
+
+  /* گزارش هر بخش: کامل، نیمه‌کامل یا نیازمند اصلاح — بدون رتبه‌بندی و تحقیر. */
+  function sectionStatus(section, ids) {
+    const selected = new Set(Array.isArray(ids) ? ids : []);
+    const correctSelected = section.options.filter((opt) => opt.correct && selected.has(opt.id)).length;
+    const correctTotal = section.options.filter((opt) => opt.correct).length;
+    const wrongSelected = section.options.filter((opt) => !opt.correct && selected.has(opt.id)).length;
+    if (correctSelected === correctTotal && wrongSelected === 0) {
+      return { status: "complete", label: "کامل", correctSelected, correctTotal, wrongSelected };
+    }
+    if (correctSelected > 0 && wrongSelected === 0) {
+      return { status: "partial", label: "نیمه‌کامل", correctSelected, correctTotal, wrongSelected };
+    }
+    return { status: "needs-fix", label: "نیازمند اصلاح", correctSelected, correctTotal, wrongSelected };
+  }
+
+  function sectionReport() {
+    return D.SECTIONS.map((section) => {
+      const ids = state.confirmed[String(section.id)] || [];
+      const info = sectionStatus(section, ids);
+      let detail;
+      if (info.status === "complete") {
+        detail = "همهٔ انتخاب‌های درست این بخش انجام شد و انتخاب اشتباهی در آن نبود.";
+      } else if (info.status === "partial") {
+        detail = "بخشی از انتخاب‌های درست انجام شد؛ یک یا چند انتخاب درست این بخش جا افتاد.";
+      } else if (info.wrongSelected > 0) {
+        detail = "یک یا چند انتخاب اشتباه در این بخش بود؛ با بررسی پیامدها می‌توانی آن‌ها را اصلاح کنی.";
+      } else {
+        detail = "هنوز انتخاب درستی از این بخش ثبت نشده است؛ با راهنمای پایان می‌توانی از نو بسازی.";
+      }
+      if (section.id === 2 && motionRescued() && info.wrongSelected > 0 && selectedIdsOf(3).indexOf("r4-compare-two") !== -1 && selectedIdsOf(6).indexOf("t6-leaves-birds") !== -1) {
+        detail = "حسگر حرکت با مقایسهٔ دو نشانه و آزمایش برگ و سایه کنترل شد و هشدار اشتباه نساخت؛ با این حال بخشی از سنسورهای ضروری کامل نشد یا هزینهٔ اضافه از ذخیرهٔ نگهداری کم کرد.";
+      }
+      return Object.assign({ section }, info, { detail });
+    });
+  }
+
+  function selectedIdsOf(sectionId) {
+    return state.confirmed[String(sectionId)] || [];
+  }
+
+  function motionRescued() {
+    const sec2 = selectedIdsOf(2);
+    const sec3 = selectedIdsOf(3);
+    const sec6 = selectedIdsOf(6);
+    return sec2.indexOf("s3-motion") !== -1 && sec3.indexOf("r4-compare-two") !== -1 && sec6.indexOf("t6-leaves-birds") !== -1;
+  }
+
+  function cityGrade(result, report = sectionReport()) {
+    if (result && result.success) {
+      return {
+        grade: "bright",
+        icon: "✦",
+        label: "درجهٔ شهر: روشن و بیدار",
+        title: "شهر روشن و بیدار شد!",
+        desc: "برج چشم‌وگوش روشن شد، مه کنار رفت و شهروندان ربات و ربات‌های پیک با آرامش از گذرگاه عبور می‌کنند. روبو و مَش ربات در شهر روشن و بیدار کنار هم ایستاده‌اند.",
+        image: ASSETS.brightCity,
+        alt: D.CONSEQUENCES[12].alt,
+      };
+    }
+    const hasDanger = !!(result && Array.isArray(result.consequences) && result.consequences.some((group) => {
+      const meta = D.CONSEQUENCES[group.consequenceId];
+      return meta && meta.danger === true;
+    }));
+    const completeCount = report.filter((row) => row.status === "complete").length;
+    const mistakeCount = result && Array.isArray(result.mistakes) ? result.mistakes.length : 0;
+    const semi = !hasDanger && completeCount >= 5 && mistakeCount <= 4;
+    if (semi) {
+      return {
+        grade: "semi",
+        icon: "◐",
+        label: "درجهٔ شهر: نیمه‌روشن / ناتمام",
+        title: "شهر نیمه‌روشن و ناتمام ماند",
+        desc: `بیشتر بخش‌ها (${fa(completeCount)} بخش از ${fa(totalSectionsCount(report))}) کامل شدند، اما ${mistakeCount === 1 ? "یک اشتباه کم‌خطر" : "چند اشتباه کم‌خطر"} هنوز در طراحی مانده است؛ شهر کامل روشن نشده و مأموریت باید از اول شروع شود. کارهای درستت در گزارش پایانی دیده شده‌اند.`,
+        image: "assets/s2/scene-awake.webp",
+        alt: "شهر سازنده‌ها در نیمه‌روشنی؛ بخشی از چراغ‌ها روشن و بخشی خاموش است و روبو و مَش ربات کنار هم به شهر نگاه می‌کنند.",
+      };
+    }
+    return {
+      grade: "chaotic",
+      icon: "⚠️",
+      label: "درجهٔ شهر: آشفته",
+      title: "شهر آشفته شد",
+      desc: hasDanger
+        ? "اشتباه خطرناک در طراحی مانده است؛ شهروند ربات در گذرگاه در خطر است یا شهر بی‌اعتماد و ناآرام شده است. این وضعیت برای شهر امن نیست و مأموریت باید از اول شروع شود."
+        : `چند اشتباه روی هم انباشته شده‌اند؛ فقط ${fa(completeCount)} بخش از ${fa(totalSectionsCount(report))} بخش کامل است و صف‌ها، هشدارهای اشتباه و سردرگمی شهروندان ربات دیده می‌شود. مأموریت باید از اول شروع شود.`,
+      image: ASSETS.chaoticCity,
+      alt: D.CONSEQUENCES[11].alt,
+    };
+  }
+
+  function totalSectionsCount(report) {
+    return Array.isArray(report) && report.length ? report.length : TOTAL_SECTIONS;
+  }
+
   /* ---------- خواندن صوتی ---------- */
   function setSpeechStatus(text) {
     const el = document.getElementById("speechStatus");
@@ -542,7 +719,9 @@
       if (!section) return "";
       const order = orderForSection(section);
       const options = order.map((id) => optionById(section, id)).filter(Boolean);
-      const parts = [`بخش ${fa(section.id)} از ${fa(TOTAL_SECTIONS)}. ${section.title}.`, section.scene, `پرسش: ${section.question}`, "گزینه‌ها:"];
+      const parts = [`بخش ${fa(section.id)} از ${fa(TOTAL_SECTIONS)}. ${section.title}.`, section.scene, `پرسش: ${section.question}`];
+      if (section.id === 2) parts.push("روی کارت هر سنسور، قوت و ضعف آن نوشته شده است.");
+      parts.push("گزینه‌ها:");
       options.forEach((opt, i) => {
         parts.push(`گزینه ${fa(i + 1)}: ${optionText(opt)} هزینه: ${costSpeech(opt)}.`);
       });
@@ -553,7 +732,13 @@
       const events = simEventsForLevel(state.level);
       const ev = events[clamp(state.simIndex, 0, events.length - 1)];
       if (!ev) return "";
-      return `شبیه‌ساز خنثی. رویداد ${fa(events.indexOf(ev) + 1)} از ${fa(events.length)}: ${ev.title}. ${ev.text} مَش ربات می‌پرسد: ${MASH_QUESTION_SIM}`;
+      const parts = [`شبیه‌ساز خنثی. رویداد ${fa(events.indexOf(ev) + 1)} از ${fa(events.length)}: ${ev.title}. ${ev.text}`];
+      if (ev.predict) {
+        parts.push(`مَش ربات می‌پرسد: ${ev.predict.question}`);
+        (ev.predict.options || []).forEach((opt, i) => parts.push(`گزینه ${fa(i + 1)}: ${opt.label}.`));
+        parts.push("یکی را به عنوان پیش‌بینی این رویداد انتخاب کن؛ نتیجه را در پایان می‌بینی.");
+      }
+      return parts.join(" ");
     }
     if (state.phase === "prediction") {
       const parts = ["پیش از نتیجه، مَش ربات می‌پرسد: فکر می‌کنی برج تو کجا بیشتر ممکن است اشتباه کند؟", "گزینه‌ها:"];
@@ -584,22 +769,27 @@
       utterance.lang = "fa-IR";
       utterance.rate = state.level === 1 ? 0.88 : 0.95;
       utterance.pitch = 1;
+      let hasFaVoice = false;
       try {
         const voices = typeof synth.getVoices === "function" ? synth.getVoices() : [];
         const faVoice = voices.find((v) => /^fa/i.test(v.lang || ""));
-        if (faVoice) utterance.voice = faVoice;
+        if (faVoice) {
+          utterance.voice = faVoice;
+          hasFaVoice = true;
+        }
       } catch (error) {
         /* بدون انتخاب صدا ادامه بده */
       }
+      const readingText = hasFaVoice ? "در حال خواندن…" : "در حال خواندن با قابلیت مرورگر؛ صدای فارسی روی این دستگاه پیدا نشد.";
       utterance.onstart = () => {
         if (run !== speechRun) return;
-        setSpeechStatus("در حال خواندن…");
+        setSpeechStatus(readingText);
         updateSpeechUI(true);
       };
       utterance.onend = () => {
         if (run !== speechRun) return;
         updateSpeechUI(false);
-        setSpeechStatus("");
+        setSpeechStatus(hasFaVoice ? "" : "خواندن با قابلیت مرورگر انجام شد؛ برای صدای طبیعی فارسی، صدای فارسی روی دستگاه لازم است.");
       };
       utterance.onerror = () => {
         if (run !== speechRun) return;
@@ -607,7 +797,7 @@
         setSpeechStatus("خواندن صوتی در این مرورگر در دسترس نیست.");
       };
       updateSpeechUI(true);
-      setSpeechStatus("در حال خواندن…");
+      setSpeechStatus(readingText);
       synth.speak(utterance);
     } catch (error) {
       updateSpeechUI(false);
@@ -632,11 +822,76 @@
     return `<div class="mash-guide" role="note">
       <img class="avatar avatar--mash" src="${ASSETS.mash}" alt="" aria-hidden="true" />
       <div>
-        <b>سؤال راهنما از مَش ربات</b>
-        <p>«کدام شهروند ربات در شهر تو بیشتر در خطر بود؟»</p>
-        <span>این سؤال جواب آماده نمی‌دهد؛ فقط برای فکر‌کردن است.</span>
+        <b>راهنمای مستقیم مَش ربات · بعد از دو تلاش ناموفق</b>
+        <p>«به جای تکرار همهٔ گزینه‌ها، بخشی را که در گزارش «نیازمند اصلاح» بود پیدا کن، پیامد همان اشتباه را بخوان و علتش را با قانون‌های همان بخش بسنج.»</p>
+        <span>این راهنما هیچ گزینهٔ درستی را نام نمی‌برد؛ فقط مسیر فکر‌کردن را نشان می‌دهد.</span>
       </div>
     </div>`;
+  }
+
+  function sectionGuideHTML(section) {
+    if (!section || !section.hint) return "";
+    const revealed = clamp(parseInt(state.hints[String(section.id)], 10) || 0, 0, 3);
+    const directAllowed = state.failedAttempts >= 2;
+    const maxLevel = directAllowed ? 3 : 2;
+    const blocks = [];
+    if (revealed >= 1) blocks.push(`<div class="hint-block hint-block--think"><span>۱ · سؤال برای فکر‌کردن</span><p>${esc(section.hint.think)}</p></div>`);
+    if (revealed >= 2) blocks.push(`<div class="hint-block hint-block--limited"><span>۲ · راهنمایی محدود</span><p>${esc(section.hint.limited)}</p></div>`);
+    if (revealed >= 3) blocks.push(`<div class="hint-block hint-block--direct"><span>۳ · راهنمایی مستقیم‌تر</span><p>${esc(section.hint.direct)}</p></div>`);
+    let action = "";
+    if (revealed < maxLevel) {
+      const labels = ["یک سؤال برای فکر‌کردن", "راهنمایی محدود", "راهنمایی مستقیم‌تر"];
+      action = `<button type="button" class="btn btn--ghost btn--sm" data-action="hint-next">راهنمای مَش ربات: ${labels[revealed]}</button>`;
+    } else if (revealed < 3) {
+      action = `<p class="hint-lock">راهنمایی مستقیم‌تر بعد از دو تلاش ناموفق باز می‌شود؛ تا آن موقع با همین دو سطح فکر کن.</p>`;
+    } else {
+      action = `<p class="hint-lock">این راهنماها فقط مسیر فکر‌کردن را نشان می‌دهند و گزینهٔ درست را نام نمی‌برند.</p>`;
+    }
+    return `<div class="mash-guide section-guide" role="note">
+      <img class="avatar avatar--mash" src="${ASSETS.mash}" alt="" aria-hidden="true" />
+      <div>
+        <b>راهنمای مرحله‌ای مَش ربات</b>
+        ${blocks.join("")}
+        ${action}
+        <span>این راهنما فقط برای فکر‌کردن است و دربارهٔ درستی یا نادرستی هیچ گزینه‌ای تصمیم نمی‌گیرد.</span>
+      </div>
+    </div>`;
+  }
+
+  function glossaryHTML() {
+    const rows = (D.GLOSSARY || []).map((item) => `<li><b>${esc(item.term)}:</b> ${esc(item.def)}</li>`).join("");
+    return `<details class="glossary-box" open>
+      <summary>واژه‌های مهم به زبان ساده</summary>
+      <ul class="glossary-list">${rows}</ul>
+    </details>`;
+  }
+
+  function termsHTML(section) {
+    const terms = section && Array.isArray(section.terms) ? section.terms : [];
+    if (!terms.length) return "";
+    return `<ul class="term-list" aria-label="توضیح واژه‌های این بخش">${terms.map((item) => `<li><b>${esc(item.term)}:</b> ${esc(item.def)}</li>`).join("")}</ul>`;
+  }
+
+  function learningGoalHTML() {
+    return `<section class="goal-card" aria-labelledby="goalTitle">
+      <h2 id="goalTitle">هدف این مأموریت چیست؟</h2>
+      <p>در این داستان، تو سازندهٔ برج چشم‌وگوش شهر هستی. می‌خواهی یاد بگیری چطور یک سامانهٔ هوش مصنوعی را طوری بچینی که نیاز شهروندان ربات را ببیند، اشتباه‌هایش را کم کند، حریم خصوصی‌شان را نگه دارد و برای نگهداری‌اش بودجه کنار بگذارد. در پایان، همان اصل‌ها را روی یک موقعیت تازه هم به کار می‌بری.</p>
+    </section>`;
+  }
+
+  function conceptsHTML() {
+    return `<section class="concept-card" aria-labelledby="conceptTitle">
+      <h2 id="conceptTitle">سنسور، قانون تصمیم و مدل یادگیرنده</h2>
+      <div class="concept-grid">
+        <div><b>سنسور</b><span>داده را از دنیای واقعی می‌گیرد؛ مثل چشم و گوش برج: دوربین، حسگر فاصله یا میکروفون.</span></div>
+        <div><b>قانون تصمیم</b><span>می‌گوید با این داده‌ها چه کنیم؛ مثل آیین‌نامهٔ عبور: اگر نشانه‌ها اختلاف داشتند، چراغ زرد شود.</span></div>
+        <div><b>مدل یادگیرنده</b><span>از نمونه‌های زیاد الگو یاد می‌گیرد و حدس می‌زند. در این مأموریت برج مدل یادگیرنده ندارد؛ قانون‌ها را خودت انتخاب می‌کنی.</span></div>
+      </div>
+    </section>`;
+  }
+
+  function reserveGoalHTML() {
+    return `<p class="reserve-goal"><span aria-hidden="true">🏦</span> برای نگهداری برج، دست‌کم <b>${fa(RESERVE.coins)} سکه</b> و <b>${fa(RESERVE.energy)} واحد انرژی</b> کنار بگذار. هزینهٔ بخش‌ها بازهٔ کلی دارد و خودت باید برنامه‌ریزی کنی.</p>`;
   }
 
   function parentNoteHTML() {
@@ -674,10 +929,12 @@
     const cards = options.map((opt) => {
       const selected = selectedSet.has(opt.id);
       const text = optionText(opt);
+      const info = opt.info ? `<span class="option-info"><span class="option-info__label">قوت و ضعف:</span> ${esc(opt.info)}</span>` : "";
       return `<button type="button" class="option-card${selected ? " is-selected" : ""}" data-action="toggle-option" data-option-id="${esc(opt.id)}" aria-pressed="${selected ? "true" : "false"}">
         <span class="option-icon" aria-hidden="true">${opt.icon}</span>
         <span class="option-body">
           <span class="option-text">${esc(text)}</span>
+          ${info}
           <span class="option-foot">
             ${costBadgesHTML(opt)}
             <span class="option-mark">${optionMarkHTML(selected)}</span>
@@ -814,6 +1071,14 @@
       }
       warning += " این پیام فقط قانون بودجه است و دربارهٔ درست یا غلط بودن انتخاب‌ها چیزی نمی‌گوید.";
     }
+    const reserveShort = reserveBelow(coinsAfter, energyAfter) && coinsOver === 0 && energyOver === 0;
+    const range = futureCostRange(section.id + 1);
+    const futureText = section.id < TOTAL_SECTIONS
+      ? `بخش‌های بعدی از حداقل ${fa(range.minCoins)} سکه و ${fa(range.minEnergy)} واحد انرژی شروع می‌شوند و می‌توانند تا باقی‌ماندهٔ بودجه پیش بروند.`
+      : "این بخش آخر است؛ بعد از تأیید آن، ذخیرهٔ نگهداری (۲ سکه و ۱ انرژی) بررسی می‌شود.";
+    const reserveText = reserveBelow(coinsAfter, energyAfter)
+      ? `بعد از انتخاب‌های فعلی ${fa(Math.max(0, coinsAfter))} سکه و ${fa(Math.max(0, energyAfter))} واحد انرژی باقی می‌ماند؛ کمتر از ذخیرهٔ نگهداری (${fa(RESERVE.coins)} سکه و ${fa(RESERVE.energy)} انرژی). این جلوی تأیید را نمی‌گیرد، اما در پایان به نگهداری برج آسیب می‌زند.`
+      : `بعد از انتخاب‌های فعلی ${fa(coinsAfter)} سکه و ${fa(energyAfter)} واحد انرژی باقی می‌ماند؛ ذخیرهٔ نگهداری (${fa(RESERVE.coins)} سکه و ${fa(RESERVE.energy)} انرژی) تأمین است.`;
     return `<div class="budget-grid">
         <div class="budget-item budget-item--coins${coinsOver > 0 ? " is-over" : ""}">
           <div class="budget-head">
@@ -832,7 +1097,9 @@
           <span class="budget-meta">هزینهٔ انتخاب‌های فعلی این بخش: ${fa(draft.energy)} واحد</span>
         </div>
       </div>
-      ${warning ? `<p class="budget-warning" role="status">${esc(warning)}</p>` : `<p class="budget-summary">هزینهٔ انتخاب‌های این بخش: ${fa(draft.coins)} سکه و ${fa(draft.energy)} انرژی. ${state.draft.length === 0 ? "می‌توانی چند گزینه انتخاب کنی یا بدون انتخاب هم تأیید کنی." : "با تأیید، همین مقدار از بودجه و انرژی کم می‌شود."}</p>`}`;
+      ${warning ? `<p class="budget-warning" role="status">${esc(warning)}</p>` : `<p class="budget-summary">هزینهٔ انتخاب‌های این بخش: ${fa(draft.coins)} سکه و ${fa(draft.energy)} انرژی. ${state.draft.length === 0 ? "می‌توانی چند گزینه انتخاب کنی یا بدون انتخاب هم تأیید کنی." : "با تأیید، همین مقدار از بودجه و انرژی کم می‌شود."}</p>`}
+      <p class="budget-reserve${reserveBelow(coinsAfter, energyAfter) ? " is-warning" : ""}" role="status"><span aria-hidden="true">🏦</span> ${esc(reserveText)}</p>
+      <p class="budget-future">${esc(futureText)}</p>`;
   }
 
   function updateBudgetUI() {
@@ -888,21 +1155,29 @@
       ${partnerRowHTML()}
       ${state.completed ? '<p class="notice notice--done"><span aria-hidden="true">✦</span> شهر را قبلاً روشن کرده‌ای. می‌توانی سطح را عوض کنی و مأموریت را از اول انجام بدهی.</p>' : ""}
       ${state.failedAttempts >= 2 ? guideHTML() : ""}
+      ${learningGoalHTML()}
       <div class="brief-grid">
         <div class="brief-card"><b>۷ بخش</b><span>از شهروندان ربات تا نگهداری برج</span></div>
         <div class="brief-card"><b>${fa(TOTAL_COINS)} سکه</b><span>بودجهٔ ساخت برای همهٔ مأموریت</span></div>
         <div class="brief-card"><b>${fa(TOTAL_ENERGY)} انرژی</b><span>انرژی شهر برای همهٔ مأموریت</span></div>
         <div class="brief-card"><b>۶ گزینه</b><span>در هر بخش، با هزینهٔ نوشته‌شده</span></div>
       </div>
+      ${reserveGoalHTML()}
+      <p class="budget-range">بازهٔ کلی هزینهٔ هفت بخش: از ${fa(totalRange().minCoins)} سکه و ${fa(totalRange().minEnergy)} انرژی تا سقف ${fa(totalRange().maxCoins)} سکه و ${fa(totalRange().maxEnergy)} انرژی، بعد از کنارگذاشتن ذخیرهٔ نگهداری.</p>
+      ${conceptsHTML()}
+      ${glossaryHTML()}
       <div class="rules-card">
         <h2>قانون‌های مأموریت</h2>
         <ul>
           <li>در هر بخش شش گزینه داری؛ می‌توانی چند گزینه انتخاب کنی یا هیچ گزینه‌ای انتخاب نکنی.</li>
+          <li>در هر بخش چند گزینه درست و چند گزینهٔ باورپذیر هست؛ تعدادشان از قبل گفته نمی‌شود و باید با فکر کردن تشخیص بدهی.</li>
           <li>هزینهٔ هر گزینه روی کارتش نوشته شده است. اگر هزینهٔ انتخاب‌ها از بودجه یا انرژی بیشتر شود، دکمهٔ تأیید فعال نمی‌شود.</li>
-          <li>تا وقتی دکمهٔ تأیید را نزنی می‌توانی انتخاب‌های همان بخش را عوض کنی؛ بعد از تأیید، آن بخش ثابت می‌ماند.</li>
+          <li>برای نگهداری برج دست‌کم ${fa(RESERVE.coins)} سکه و ${fa(RESERVE.energy)} انرژی نگه دار. هزینه‌های بخش‌های بعدی بازهٔ کلی دارند تا بتوانی برنامه‌ریزی کنی.</li>
+          <li>تا وقتی دکمهٔ تأیید را نزنی می‌توانی انتخاب‌های همان بخش را عوض کنی؛ بعد از تأیید، آن بخش ثابت می‌ماند و قابل برگشت نیست.</li>
           <li>وسط مأموریت دربارهٔ درست یا غلط بودن انتخاب‌ها پیامی نمی‌بینی. نتیجه و پیامد هر انتخاب را در مرحلهٔ آخر می‌بینی.</li>
-          <li>اگر اشتباهی باشد، شهر آشفته می‌شود و مأموریت از اول شروع می‌شود؛ جای گزینه‌ها و متن آن‌ها در تلاش بعدی کمی عوض می‌شود.</li>
-          <li>موفقیت کامل یعنی در همهٔ هفت بخش، نیازهای مهم بدون اشتباه دیده شوند.</li>
+          <li>در شبیه‌ساز، پیش از رفتن به رویداد بعدی، پیش‌بینی‌ات را ثبت می‌کنی؛ مقایسه با پیامدهای واقعی در پایان دیده می‌شود.</li>
+          <li>اگر اشتباه مهمی باشد، شهر در پایان درجه می‌گیرد (نیمه‌روشن یا آشفته) و مأموریت از اول شروع می‌شود؛ جای گزینه‌ها و متن آن‌ها در تلاش بعدی کمی عوض می‌شود.</li>
+          <li>موفقیت کامل یعنی همهٔ انتخاب‌های درست هفت بخش بدون انتخاب اشتباه انجام شوند و ذخیرهٔ نگهداری باقی بماند.</li>
         </ul>
       </div>
       <fieldset class="level-pick">
@@ -939,7 +1214,6 @@
           <div><b>مَش ربات</b><p>${esc(section.scene)}</p></div>
         </div>
       </div>
-      ${state.failedAttempts >= 2 && section.id === 1 ? guideHTML() : ""}
       <section class="budget-panel" aria-label="بودجه و انرژی">
         <div id="budgetInner">${budgetInnerHTML()}</div>
       </section>
@@ -949,10 +1223,13 @@
           <button type="button" class="btn btn--ghost btn--sm speak-btn" data-action="speak" data-speak-idle="خواندن پرسش و گزینه‌ها" aria-label="خواندن پرسش و گزینه‌ها"><span aria-hidden="true">🔊</span> <span id="speakLabel">خواندن پرسش و گزینه‌ها</span></button>
         </div>
         <h3 id="questionTitle">${esc(section.question)}</h3>
+        ${termsHTML(section)}
         <p class="speech-status" id="speechStatus" role="status" aria-live="polite"></p>
       </div>
+      ${sectionGuideHTML(section)}
+      ${section.id === 2 ? '<p class="sensor-hint"><span aria-hidden="true">🔎</span> پیش از انتخاب، قوت و ضعف هر سنسور روی کارتش نوشته شده است. حسگر حرکت برگ و سایه و پرنده را هم می‌بیند؛ فقط همراه مقایسهٔ دو نشانه و آزمایش برگ و سایه هشدار اشتباهش کنترل می‌شود.</p>' : ""}
       ${section.id === 4 ? '<p class="map-hint">با انتخاب هر گزینه، جای آن همان لحظه روی نقشه دیده می‌شود. نقشه فقط انتخاب‌های تو را نشان می‌دهد و دربارهٔ درست یا غلط بودن چیزی نمی‌گوید.</p>' : ""}
-      ${section.id === 6 ? '<p class="neutral-note"><span aria-hidden="true">⚖️</span> شبیه‌ساز خنثی است: رویدادها را می‌بینی، اما تا مرحلهٔ آخر دربارهٔ درست یا غلط بودن چیزی به تو گفته نمی‌شود.</p>' : ""}
+      ${section.id === 6 ? '<p class="neutral-note"><span aria-hidden="true">⚖️</span> شبیه‌ساز خنثی است: در هر رویداد پیش‌بینی‌ات را ثبت می‌کنی، اما تا مرحلهٔ آخر دربارهٔ درست یا غلط بودن چیزی به تو گفته نمی‌شود.</p>' : ""}
       ${layout}
       <div class="confirm-area">
         <p class="confirm-note" id="confirmNote"></p>
@@ -980,11 +1257,22 @@
     const index = clamp(state.simIndex, 0, events.length - 1);
     const ev = events[index];
     const isLast = index === events.length - 1;
+    const predict = ev.predict || { question: "فکر می‌کنی برج اینجا چه چیزی را می‌بیند؟", options: [] };
+    const chosen = state.simPredictions[ev.id] || "";
+    const predictCards = (predict.options || []).map((opt) => {
+      const selected = chosen === opt.id;
+      return `<button type="button" class="option-card option-card--sim${selected ? " is-selected" : ""}" data-action="sim-predict" data-choice-id="${esc(opt.id)}" aria-pressed="${selected ? "true" : "false"}">
+        <span class="option-body">
+          <span class="option-text">${esc(opt.label)}</span>
+          <span class="option-foot"><span class="option-mark">${optionMarkHTML(selected)}</span></span>
+        </span>
+      </button>`;
+    }).join("");
     return `<section class="screen screen--sim" aria-labelledby="simTitle">
       ${stepTrackHTML(6)}
       <p class="eyebrow">شبیه‌ساز خنثی · رویداد ${fa(index + 1)} از ${fa(events.length)}</p>
       <h2 id="simTitle" data-autofocus>شبیه‌ساز خنثی</h2>
-      <p class="lead lead--sm">شبیه‌ساز فقط رویداد را نشان می‌دهد و قبل از لحظهٔ نتیجه متوقف می‌شود. هیچ رنگ چراغ، برچسب درست و غلط یا پیامد نهایی اینجا دیده نمی‌شود.</p>
+      <p class="lead lead--sm">شبیه‌ساز فقط رویداد را نشان می‌دهد و قبل از لحظهٔ نتیجه متوقف می‌شود. هیچ رنگ چراغ، برچسب داوری یا پیامد نهایی اینجا دیده نمی‌شود.</p>
       <figure class="sim-figure media-frame is-loading" data-media-frame>
         <img class="media-img" data-media-img src="${esc(ev.img)}" alt="${esc(ev.alt)}" width="1600" height="900" fetchpriority="high" decoding="async" />
         ${mediaLoaderHTML()}
@@ -999,16 +1287,22 @@
         <img class="avatar avatar--mash" src="${ASSETS.mash}" alt="" aria-hidden="true" />
         <div>
           <b>مَش ربات می‌پرسد</b>
-          <p class="mash-question">«${MASH_QUESTION_SIM}»</p>
+          <p class="mash-question">«${esc(predict.question)}»</p>
+          <span class="mash-question__hint">پیش از رفتن به رویداد بعدی، حدس خودت را انتخاب کن. اینجا نتیجهٔ حدس را نمی‌بینی؛ مقایسه با پیامدهای واقعی در مرحلهٔ آخر است.</span>
           <button type="button" class="btn btn--ghost btn--sm speak-btn" data-action="speak" data-speak-idle="خواندن رویداد و پرسش" aria-label="خواندن رویداد و پرسش"><span aria-hidden="true">🔊</span> <span id="speakLabel">خواندن رویداد و پرسش</span></button>
           <p class="speech-status" id="speechStatus" role="status" aria-live="polite"></p>
         </div>
       </div>
+      <div class="sim-predict" role="group" aria-label="پیش‌بینی این رویداد">
+        <p class="sim-predict__label">پیش‌بینی تو برای این رویداد <span>(فقط برای فکر‌کردن، بدون داوری)</span></p>
+        <div class="options-grid options-grid--sim">${predictCards}</div>
+      </div>
       <div class="sim-nav">
         <button type="button" class="btn btn--ghost" data-action="sim-prev" ${index === 0 ? "disabled" : ""}>رویداد قبلی</button>
-        <button type="button" class="btn btn--primary" data-action="sim-next">${isLast ? "ادامه به بخش ۷" : "رویداد بعدی"}</button>
+        <button type="button" class="btn btn--primary" id="simNextBtn" data-action="sim-next" ${chosen ? "" : "disabled"}>${isLast ? "پایان شبیه‌ساز و ادامه به بخش ۷" : "رویداد بعدی"}</button>
       </div>
-      <p class="fixed-note">در این مرحله هیچ نتیجه‌ای ثبت یا داوری نمی‌شود؛ فقط رویدادها را می‌بینی و فکر می‌کنی.</p>
+      <p class="confirm-note" id="simNextNote">${chosen ? "پیش‌بینی این رویداد ثبت شد؛ می‌توانی به رویداد بعدی بروی." : "برای رفتن به رویداد بعدی، یکی از پیش‌بینی‌های این رویداد را انتخاب کن."}</p>
+      <p class="fixed-note">در این مرحله هیچ نتیجه یا داوری‌ای ثبت نمی‌شود؛ فقط رویدادها را می‌بینی و پیش‌بینی می‌کنی. پیش‌بینی‌ها و پیش‌بینی پایانی در مرحلهٔ آخر با پیامدهای واقعی مقایسه می‌شوند.</p>
     </section>`;
   }
 
@@ -1066,34 +1360,81 @@
     }
   }
 
-  function predictionCompareHTML(result) {
-    const predicted = (result.prediction || []).map((id) => D.PREDICTION_LABELS[id]).filter(Boolean);
-    const predictedText = predicted.length ? predicted.map((t) => `«${esc(t)}»`).join("، ") : "چیزی انتخاب نکردی.";
-    if (result.success) {
-      return `<section class="prediction-compare" aria-labelledby="predCompareTitle">
-        <h3 id="predCompareTitle">پیش‌بینی تو و نتیجهٔ واقعی</h3>
-        <p><b>پیش‌بینی تو:</b> ${predictedText}</p>
-        <p>چون همهٔ انتخاب‌ها درست بود، در این اجرا ضعف واقعی نداشتیم؛ پیش‌بینی‌ات فقط برای فکر‌کردن بود و روی نتیجه اثری نداشت. جاهایی که حدس زدی، همان بخش‌هایی هستند که باید در هر طراحی مراقبشان باشی.</p>
-      </section>`;
-    }
-    const actualTags = unique(
-      (result.consequences || []).reduce((all, group) => {
+  function actualConsequenceTags(result) {
+    return unique(
+      (result && Array.isArray(result.consequences) ? result.consequences : []).reduce((all, group) => {
         const meta = D.CONSEQUENCES[group.consequenceId];
         return all.concat(meta && meta.tags ? meta.tags : []);
       }, [])
     );
+  }
+
+  function simPredictionCompareHTML(result) {
+    const events = simEventsForLevel(result.level === 2 ? 2 : state.level);
+    const actualTags = actualConsequenceTags(result);
+    const predicted = state.simPredictions || {};
+    const rows = events.map((ev, index) => {
+      const choiceId = predicted[ev.id];
+      const options = ev.predict && Array.isArray(ev.predict.options) ? ev.predict.options : [];
+      const choice = options.find((item) => item.id === choiceId);
+      if (!choice) {
+        return `<li class="sim-compare-row"><span class="sim-compare-row__icon" aria-hidden="true">${ev.icon}</span><div><b>${esc(ev.title)}</b><p>برای این رویداد پیش‌بینی ثبت نشده بود.</p></div></li>`;
+      }
+      const matched = choice.tag === "safe" ? actualTags.length === 0 : actualTags.indexOf(choice.tag) !== -1;
+      let note;
+      if (result.success) {
+        note = choice.tag === "safe"
+          ? "حدس تو با نتیجهٔ واقعی جور بود: برج از این رویداد سالم گذشت."
+          : "در اجرای تو برج از این رویداد سالم گذشت؛ برخلاف حدس تو اینجا غافلگیری رخ نداد.";
+      } else if (matched) {
+        note = "حدس تو با یکی از پیامدهای واقعی این اجرا جور بود.";
+      } else if (actualTags.length === 0) {
+        note = "در این اجرا پیامدی از این رویداد دیده نشد.";
+      } else {
+        note = "این رویداد با حدس تو جور نبود؛ برایت غافلگیری بود.";
+      }
+      return `<li class="sim-compare-row${matched ? " is-match" : " is-surprise"}">
+        <span class="sim-compare-row__icon" aria-hidden="true">${ev.icon}</span>
+        <div>
+          <b>رویداد ${fa(index + 1)}: ${esc(ev.title)}</b>
+          <p><span>پیش‌بینی تو:</span> «${esc(choice.label)}»</p>
+          <p class="sim-compare-row__note">${esc(note)}</p>
+        </div>
+      </li>`;
+    }).join("");
+    return `<div class="sim-compare">
+      <h4>پیش‌بینی‌های تو در شبیه‌ساز و پیامدهای واقعی</h4>
+      <p class="sim-compare__lead">این مقایسه فقط برای دیدن درست‌حدس‌زدن‌ها و غافلگیری‌هاست و روی نتیجه یا قانون شروع دوباره اثری ندارد.</p>
+      <ul class="sim-compare-list">${rows}</ul>
+    </div>`;
+  }
+
+  function predictionCompareHTML(result) {
+    const predicted = (result.prediction || []).map((id) => D.PREDICTION_LABELS[id]).filter(Boolean);
+    const predictedText = predicted.length ? predicted.map((t) => `«${esc(t)}»`).join("، ") : "چیزی انتخاب نکردی.";
+    const actualTags = actualConsequenceTags(result);
     const actualLabels = actualTags.map((tag) => D.PREDICTION_LABELS[tag]).filter(Boolean);
+    const simBlock = simPredictionCompareHTML(result);
+    if (result.success) {
+      return `<section class="prediction-compare" aria-labelledby="predCompareTitle">
+        <h3 id="predCompareTitle">پیش‌بینی تو و نتیجهٔ واقعی</h3>
+        <p><b>پیش‌بینی پایانی تو:</b> ${predictedText}</p>
+        <p>چون همهٔ انتخاب‌ها درست بود، در این اجرا ضعف واقعی نداشتیم؛ پیش‌بینی‌ات فقط برای فکر‌کردن بود و روی نتیجه اثری نداشت. جاهایی که حدس زدی، همان بخش‌هایی هستند که باید در هر طراحی مراقبشان باشی.</p>
+        ${simBlock}
+      </section>`;
+    }
     const matchedTags = actualTags.filter((tag) => (result.prediction || []).indexOf(tag) !== -1);
     const matchedLabels = matchedTags.map((tag) => D.PREDICTION_LABELS[tag]).filter(Boolean);
     const actualText = actualLabels.length ? actualLabels.map((t) => `«${esc(t)}»`).join("، ") : "ضعف مشخصی ثبت نشد.";
     const matchText = matchedLabels.length
-      ? `پیش‌بینی‌ات به ${fa(matchedLabels.length)} مورد از ضعف‌های واقعی این اجرا نزدیک بود: ${matchedLabels.map((t) => `«${esc(t)}»`).join("، ")}.`
-      : "پیش‌بینی‌ات در این اجرا با ضعف‌های واقعی هم‌خوان نبود؛ اشکالی ندارد، این بخش فقط برای فکر‌کردن بود و روی نتیجه اثری نداشت.";
+      ? `پیش‌بینی پایانی‌ات با ${fa(matchedLabels.length)} مورد از ضعف‌های واقعی این اجرا هم‌خوان بود: ${matchedLabels.map((t) => `«${esc(t)}»`).join("، ")}.`
+      : "پیش‌بینی پایانی‌ات در این اجرا با ضعف‌های واقعی هم‌خوان نبود؛ اشکالی ندارد، این بخش فقط برای فکر‌کردن بود و روی نتیجه اثری نداشت.";
     return `<section class="prediction-compare" aria-labelledby="predCompareTitle">
       <h3 id="predCompareTitle">پیش‌بینی تو و نتیجهٔ واقعی</h3>
-      <p><b>پیش‌بینی تو:</b> ${predictedText}</p>
+      <p><b>پیش‌بینی پایانی تو:</b> ${predictedText}</p>
       <p><b>ضعف‌های واقعی این اجرا:</b> ${actualText}</p>
       <p>${matchText}</p>
+      ${simBlock}
     </section>`;
   }
 
@@ -1112,33 +1453,129 @@
     }).join("");
   }
 
+  function sectionReportHTML() {
+    const rows = sectionReport();
+    const complete = rows.filter((row) => row.status === "complete").length;
+    const partial = rows.filter((row) => row.status === "partial").length;
+    const needs = rows.filter((row) => row.status === "needs-fix").length;
+    const items = rows.map((row) => `<li class="report-row report-row--${row.status}" data-report-status="${row.status}">
+        <span class="report-row__num" aria-hidden="true">${fa(row.section.id)}</span>
+        <div class="report-row__body">
+          <b>${esc(row.section.title)} <span class="report-tag report-tag--${row.status}">${esc(row.label)}</span></b>
+          <p>${esc(row.detail)}</p>
+        </div>
+      </li>`).join("");
+    return `<section class="section-report" aria-labelledby="reportTitle">
+      <h2 id="reportTitle">گزارش بخش‌ها</h2>
+      <p class="report-summary">${fa(complete)} بخش کامل، ${fa(partial)} بخش نیمه‌کامل، ${fa(needs)} بخش نیازمند اصلاح. این گزارش فقط برای دیدن وضعیت هر بخش است؛ رتبه‌بندی یا مقایسه‌ای در کار نیست و عکس موفقیت فقط برای بخش کامل نمایش داده می‌شود.</p>
+      <ul class="report-list">${items}</ul>
+    </section>`;
+  }
+
+  const PRINCIPLE_NOTES = {
+    "مقایسهٔ دو نشانه": "دو نشانهٔ متفاوت را کنار هم بسنج تا حرکت برگ و سایه با شهروند اشتباه نشود.",
+    "کمینه‌سازی داده و حریم خصوصی": "فقط دادهٔ لازم برای عبور امن را نگه دار و دادهٔ اضافه، حتی بی‌نام، ذخیره نکن.",
+    "ذخیرهٔ نگهداری": "دست‌کم ۲ سکه و ۱ انرژی برای تمیز‌کردن، تعمیر و آزمایش دوبارهٔ سامانه کنار بگذار.",
+  };
+
+  function transferHTML() {
+    const data = D.TRANSFER;
+    if (!data) return "";
+    const answers = state.transfer.answers || {};
+    const submitted = !!state.transfer.submitted;
+    const qs = data.questions.map((q, qi) => {
+      const picked = answers[q.id] || "";
+      const options = q.options.map((opt) => {
+        const selected = picked === opt.id;
+        return `<button type="button" class="option-card option-card--transfer${selected ? " is-selected" : ""}" data-action="transfer-answer" data-q-id="${esc(q.id)}" data-opt-id="${esc(opt.id)}" aria-pressed="${selected ? "true" : "false"}" ${submitted ? "disabled" : ""}>
+          <span class="option-body"><span class="option-text">${esc(opt.label)}</span><span class="option-foot"><span class="option-mark">${optionMarkHTML(selected)}</span></span></span>
+        </button>`;
+      }).join("");
+      return `<li class="transfer-q">
+        <h3>موقعیت ${fa(qi + 1)}: ${esc(q.prompt)}</h3>
+        <div class="options-grid options-grid--transfer" role="group" aria-label="${esc(q.prompt)}">${options}</div>
+      </li>`;
+    }).join("");
+    const allAnswered = data.questions.every((q) => !!answers[q.id]);
+    const feedback = submitted ? `<div class="transfer-feedback"><h3>بازخورد تمرین انتقال</h3>${data.questions.map((q) => {
+      const chosen = q.options.find((opt) => opt.id === answers[q.id]);
+      if (!chosen) return "";
+      const note = PRINCIPLE_NOTES[chosen.principle] || "";
+      return `<div class="transfer-feedback__row${chosen.ok ? " is-ok" : " is-review"}">
+        <p><b>${esc(q.prompt)}</b></p>
+        <p>پاسخ تو: «${esc(chosen.label)}»</p>
+        <p>${chosen.ok ? `این پاسخ با اصل «${esc(chosen.principle)}» هم‌خوان است. ${esc(note)}` : `برای این موقعیت، اصل «${esc(chosen.principle)}» بهتر جواب می‌دهد: ${esc(note)}`}</p>
+      </div>`;
+    }).join("")}</div>` : "";
+    return `<section class="transfer-box" aria-labelledby="transferTitle">
+      <h2 id="transferTitle">${esc(data.title)}</h2>
+      <p class="transfer-scene">${esc(data.scene)}</p>
+      <p class="transfer-note">این موقعیت تازه در پایان مأموریت است تا همان اصل‌ها را در جای دیگری به کار ببری؛ روی نتیجهٔ مأموریت اصلی اثری ندارد.</p>
+      <ol class="transfer-list">${qs}</ol>
+      <div class="confirm-area">
+        <button type="button" class="btn btn--primary btn--block" id="transferSubmitBtn" data-action="submit-transfer" ${allAnswered && !submitted ? "" : "disabled"}>${submitted ? "پاسخ‌های تمرین انتقال ثبت شد" : "ثبت پاسخ‌های تمرین انتقال"}</button>
+        <p class="confirm-note" id="transferNote">${submitted ? "پاسخ‌هایت ذخیره شد و در همین صفحه بازخوردش را می‌بینی." : allAnswered ? "همهٔ موقعیت‌ها پاسخ داده شد؛ برای دیدن بازخورد، پاسخ‌ها را ثبت کن." : "برای هر سه موقعیت یک پاسخ انتخاب کن."}</p>
+      </div>
+      ${feedback}
+    </section>`;
+  }
+
+  function workshopHTML() {
+    const data = D.WORKSHOP;
+    if (!data) return "";
+    const w = state.workshop || { limitationId: "", nextStepText: "", saved: false };
+    const options = (data.limitations || []).map((item) => {
+      const selected = w.limitationId === item.id;
+      return `<button type="button" class="option-card option-card--limit${selected ? " is-selected" : ""}" data-action="workshop-limit" data-limit-id="${esc(item.id)}" aria-pressed="${selected ? "true" : "false"}">
+        <span class="option-body"><span class="option-text">${esc(item.label)}</span><span class="option-foot"><span class="option-mark">${optionMarkHTML(selected)}</span></span></span>
+      </button>`;
+    }).join("");
+    const saved = w.saved && w.limitationId && w.nextStepText.trim().length >= 3;
+    const savedLimit = saved ? (data.limitations.find((item) => item.id === w.limitationId) || {}).label || "" : "";
+    return `<section class="workshop-editor" aria-labelledby="workshopEditorTitle">
+      <h3 id="workshopEditorTitle">کارت کارگاه را خودت کامل کن</h3>
+      <p>در کارت کارگاه، فقط متن از پیش نوشته‌شده کافی نیست؛ محدودیت واقعی برج را خودت انتخاب کن و قدم بعدی را با جملهٔ خودت بنویس تا در محصول ذخیره شود.</p>
+      <div class="workshop-step">
+        <p class="workshop-step__label">۱) محدودیت واقعی سامانه را انتخاب کن:</p>
+        <div class="options-grid options-grid--workshop" role="group" aria-label="محدودیت واقعی سامانه">${options}</div>
+      </div>
+      <div class="workshop-step">
+        <label class="workshop-step__label" for="workshopNextStep">۲) ${esc(data.nextStepPrompt)}</label>
+        <textarea id="workshopNextStep" class="workshop-textarea" rows="3" maxlength="180" placeholder="${esc(data.nextStepPlaceholder)}">${esc(w.nextStepText || "")}</textarea>
+      </div>
+      <button type="button" class="btn btn--primary btn--block" id="workshopSaveBtn" data-action="save-workshop">ذخیره در کارت کارگاه</button>
+      <p class="confirm-note" id="workshopNote" role="status">${saved ? "انتخاب و جملهٔ تو در کارت کارگاه ذخیره شد." : "برای ذخیره، یک محدودیت انتخاب کن و جملهٔ کوتاهی بنویس."}</p>
+      <div class="workshop-saved${saved ? " is-saved" : ""}" id="workshopSaved">
+        <p><b>ذخیرهٔ تو در کارت کارگاه:</b> ${saved ? `«${esc(savedLimit)}»` : "هنوز ذخیره نشده است."}</p>
+        <p class="workshop-saved__sentence">${saved ? `«${esc(w.nextStepText.trim())}»` : ""}</p>
+      </div>
+    </section>`;
+  }
+
   function badgesForSuccess() {
     return [
       {
         img: "assets/s2/mission1-step7-presentation-maintenance.webp",
-        alt: "نشان سازندهٔ برج؛ روبو و مَش ربات در شهر روشن کنار برج",
-        name: "نشان سازندهٔ برج",
-        desc: "مأموریت را کامل کردی، برج را روشن کردی و محصول را در کارگاه ذخیره کردی.",
-      },
-      {
-        img: "assets/s2/mission1-step5-safety-privacy.webp",
-        alt: "نشان نگهبان ایمنی؛ روبو و مَش ربات کنار سپر حریم خصوصی",
-        name: "نشان نگهبان ایمنی",
-        desc: "دادهٔ لازم، حریم خصوصی شهروندان ربات و حالت امن موقت را درست انتخاب کردی.",
-      },
-      {
-        img: "assets/s2/mission1-step6-testing-fixing.webp",
-        alt: "نشان مطمئن نیستم؛ روبو و مَش ربات در آزمایش برج روی گذرگاه",
-        name: "نشان «مطمئن نیستم»",
-        desc: "هنگام تردید، حالت امن موقت و نگهبان ربات را انتخاب کردی و حدس قطعی نزدی.",
+        alt: "نشان مأموریت اول؛ روبو و مَش ربات در شهر روشن کنار برج",
+        name: "نشان مأموریت اول: سازندهٔ برج",
+        desc: "مأموریت اول «برج چشم‌وگوش شهر» را کامل کردی، برج را روشن کردی و محصول را در کارگاه ذخیره کردی. نشان‌های دیگر فصل دوم با مأموریت‌های بعدی باز می‌شوند.",
       },
     ];
+  }
+
+  function workshopChildFieldsHTML() {
+    const w = state.workshop || { limitationId: "", nextStepText: "", saved: false };
+    const saved = w.saved && w.limitationId && w.nextStepText.trim().length >= 3;
+    const item = saved && D.WORKSHOP ? D.WORKSHOP.limitations.find((entry) => entry.id === w.limitationId) : null;
+    return `<p><b>محدودیت انتخابی تو:</b> <span id="productChildLimit">${saved && item ? `«${esc(item.label)}»` : "هنوز خودت انتخاب نکرده‌ای و ذخیره نکرده‌ای."}</span></p>
+      <p><b>قدم بعدی به زبان تو:</b> <span id="productChildNext">${saved ? `«${esc(w.nextStepText.trim())}»` : "هنوز جملهٔ خودت را ننوشته‌ای."}</span></p>`;
   }
 
   function renderSuccess() {
     const result = state.lastResult;
     const spentC = result.spentCoins;
     const spentE = result.spentEnergy;
+    const grade = cityGrade(result);
     const badges = badgesForSuccess().map((b) => `<article class="award-badge">
         <span class="award-badge__img"><img src="${b.img}" alt="${esc(b.alt)}" width="1600" height="900" loading="lazy" decoding="async" /></span>
         <strong>${esc(b.name)}</strong>
@@ -1146,22 +1583,26 @@
       </article>`).join("");
     return `<section class="screen screen--success" aria-labelledby="finalTitle">
       <p class="eyebrow">مأموریت کامل شد · پایان موفق</p>
-      <h1 id="finalTitle" data-autofocus>شهر روشن و بیدار شد!</h1>
+      <h1 id="finalTitle" data-autofocus>${esc(grade.title)}</h1>
+      <p class="grade-pill grade-pill--bright"><span aria-hidden="true">${grade.icon}</span> ${esc(grade.label)}</p>
       <figure class="outcome-figure outcome-figure--bright media-frame is-loading" data-media-frame>
         <img class="media-img" data-media-img src="${ASSETS.brightCity}" alt="${esc(D.CONSEQUENCES[12].alt)}" width="1600" height="900" fetchpriority="high" decoding="async" />
         ${mediaLoaderHTML()}
         ${mediaErrorHTML()}
       </figure>
-      <p class="lead">برج چشم‌وگوش روشن شد، مه کنار رفت و شهروندان ربات و ربات‌های پیک با آرامش از گذرگاه عبور می‌کنند. روبو و مَش ربات در شهر روشن و بیدار کنار هم ایستاده‌اند.</p>
+      <p class="lead">${esc(grade.desc)}</p>
       <div class="result-stats">
         <div class="result-stat"><span>سکهٔ ساخت</span><b>${fa(spentC)} از ${fa(TOTAL_COINS)} مصرف شد</b><small>${fa(result.coinsLeft)} سکه برای نگهداری باقی ماند</small></div>
         <div class="result-stat"><span>انرژی شهر</span><b>${fa(spentE)} از ${fa(TOTAL_ENERGY)} مصرف شد</b><small>${fa(result.energyLeft)} واحد برای نگهداری باقی ماند</small></div>
-        <div class="result-stat"><span>نتیجه</span><b>بدون اشتباه مهم</b><small>همهٔ نیازهای هفت بخش دیده شدند</small></div>
+        <div class="result-stat"><span>نتیجه</span><b>بدون اشتباه مهم</b><small>همهٔ انتخاب‌های درست هفت بخش انجام شد و ذخیرهٔ نگهداری باقی ماند</small></div>
       </div>
+      ${sectionReportHTML()}
       ${predictionCompareHTML(result)}
+      ${transferHTML()}
       <section class="badges-award" aria-labelledby="badgeTitle">
-        <h2 id="badgeTitle">نشان‌های مأموریت</h2>
+        <h2 id="badgeTitle">نشان‌های این مأموریت</h2>
         <div class="badge-grid">${badges}</div>
+        <p class="badges-note">نشان‌های دیگر فصل دوم فقط با مأموریت‌های واقعی بعدی باز می‌شوند و با کامل‌شدن مأموریت اول همه باز نمی‌شوند.</p>
       </section>
       <details class="explain-box" open>
         <summary>چرا این انتخاب‌ها کمک کرد؟</summary>
@@ -1174,10 +1615,12 @@
           <div>
             <strong>${esc(D.PRODUCT.name)}</strong>
             <span class="saved-tag">ذخیره‌شده در کارگاه فصل دوم</span>
-            <p><b>محدودیت واقعی:</b> ${esc(D.PRODUCT.limitation)}</p>
-            <p><b>قدم بعدی:</b> ${esc(D.PRODUCT.nextStep)}</p>
+            <p><b>محدودیت واقعی (متن کارگاه):</b> ${esc(D.PRODUCT.limitation)}</p>
+            <p><b>قدم بعدی (متن کارگاه):</b> ${esc(D.PRODUCT.nextStep)}</p>
+            ${workshopChildFieldsHTML()}
           </div>
         </div>
+        ${workshopHTML()}
       </section>
       <div class="final-actions">
         <a class="btn btn--primary btn--block btn--lg" href="index.html#/season/2">بازگشت به خانهٔ فصل دوم</a>
@@ -1192,20 +1635,20 @@
     if (chaos === "danger") {
       return {
         icon: "⛔",
-        label: "درجهٔ آشفتگی: اشتباه خطرناک",
+        label: "شدت خطا: اشتباه خطرناک",
         desc: "شهروند ربات در گذرگاه در خطر است یا شهر کاملاً متوقف و بی‌اعتماد شده است. این وضعیت برای شهر امن نیست.",
       };
     }
     if (chaos === "multiple") {
       return {
         icon: "🌪️",
-        label: "درجهٔ آشفتگی: چند اشتباه",
+        label: "شدت خطا: چند اشتباه",
         desc: "چند اشتباه روی هم انباشته شده‌اند؛ صف‌ها طولانی‌تر شده، هشدارهای اشتباه بیشتر شده و شهروندان ربات گیج مانده‌اند.",
       };
     }
     return {
       icon: "⚠️",
-      label: "درجهٔ آشفتگی: یک اشتباه کم‌خطر",
+      label: "شدت خطا: یک اشتباه کم‌خطر",
       desc: "یک اشتباه در طراحی مانده است؛ شهر هنوز کار می‌کند، اما همان پیامد را در خیابان می‌بینی و برج کامل روشن نشده است.",
     };
   }
@@ -1241,21 +1684,27 @@
 
     if (result.success) return renderSuccess();
 
+    const report = sectionReport();
+    const grade = cityGrade(result, report);
     const info = chaosInfo(result.chaos);
-    return `<section class="screen screen--outcome screen--chaos" aria-labelledby="outcomeTitle">
+    return `<section class="screen screen--outcome screen--chaos grade-${grade.grade}" aria-labelledby="outcomeTitle" data-city-grade="${grade.grade}">
       <p class="eyebrow">مرحلهٔ آخر · پایان این تلاش</p>
-      <h2 id="outcomeTitle" data-autofocus>شهر آشفته شد</h2>
-      <figure class="outcome-figure outcome-figure--chaos media-frame is-loading" data-media-frame>
-        <img class="media-img" data-media-img src="${ASSETS.chaoticCity}" alt="${esc(D.CONSEQUENCES[11].alt)}" width="1600" height="900" fetchpriority="high" decoding="async" />
+      <h2 id="outcomeTitle" data-autofocus>${esc(grade.title)}</h2>
+      <p class="grade-pill grade-pill--${grade.grade}"><span aria-hidden="true">${grade.icon}</span> ${esc(grade.label)}</p>
+      <figure class="outcome-figure outcome-figure--${grade.grade === "semi" ? "semi" : "chaos"} media-frame is-loading" data-media-frame>
+        <img class="media-img" data-media-img src="${esc(grade.image)}" alt="${esc(grade.alt)}" width="1600" height="900" fetchpriority="high" decoding="async" />
         ${mediaLoaderHTML()}
         ${mediaErrorHTML()}
       </figure>
       <div class="chaos-card chaos-card--${result.chaos}">
         <span class="chaos-icon" aria-hidden="true">${info.icon}</span>
-        <div><strong>${esc(info.label)}</strong><p>${esc(info.desc)}</p></div>
+        <div><strong>${esc(info.label)} · ${esc(result.mistakes.length ? fa(result.mistakes.length) + " نکته برای اصلاح" : "نیازمند اصلاح")}</strong><p>${esc(grade.desc)}</p></div>
       </div>
-      <p class="result-summary">مصرف این تلاش: ${fa(result.spentCoins)} از ${fa(TOTAL_COINS)} سکه و ${fa(result.spentEnergy)} از ${fa(TOTAL_ENERGY)} واحد انرژی. باقی‌مانده برای نگهداری: ${fa(result.coinsLeft)} سکه و ${fa(result.energyLeft)} واحد انرژی.</p>
+      <p class="result-summary">مصرف این تلاش: ${fa(result.spentCoins)} از ${fa(TOTAL_COINS)} سکه و ${fa(result.spentEnergy)} از ${fa(TOTAL_ENERGY)} واحد انرژی. باقی‌مانده برای نگهداری: ${fa(result.coinsLeft)} سکه و ${fa(result.energyLeft)} واحد انرژی. ذخیرهٔ هدف: دست‌کم ${fa(RESERVE.coins)} سکه و ${fa(RESERVE.energy)} انرژی.</p>
+      ${sectionReportHTML()}
+      <p class="concept-recap">یادت باشد: سنسور داده را می‌گیرد، قانون تصمیم با آن تصمیم می‌گیرد و مدل یادگیرنده از نمونه‌ها الگو می‌آموزد؛ در این مأموریت برج مدل یادگیرنده نداشت و قانون‌ها را خودت چیدی.</p>
       ${predictionCompareHTML(result)}
+      ${transferHTML()}
       ${state.failedAttempts >= 2 ? guideHTML() : ""}
       <div class="final-actions">
         <button type="button" class="btn btn--primary btn--block btn--lg" data-action="restart-run">شروع دوباره مأموریت</button>
@@ -1308,7 +1757,11 @@
     state.confirmed = {};
     state.draft = [];
     state.simIndex = 0;
+    state.simPredictions = {};
+    state.hints = {};
     state.prediction = [];
+    state.transfer = { answers: {}, submitted: false };
+    state.workshop = { limitationId: "", nextStepText: "", saved: false, savedAt: null };
     state.lastResult = null;
     state.finalStep = 0;
     saveState(true);
@@ -1354,6 +1807,7 @@
     } else if (section.id === 6) {
       state.phase = "simulator";
       state.simIndex = 0;
+      state.simPredictions = {};
     } else {
       state.phase = "prediction";
       state.step = 7;
@@ -1363,9 +1817,33 @@
     render({ focus: true });
   }
 
+  function toggleSimPrediction(choiceId) {
+    if (state.phase !== "simulator") return;
+    const events = simEventsForLevel(state.level);
+    const ev = events[clamp(state.simIndex, 0, events.length - 1)];
+    if (!ev || !ev.predict || !Array.isArray(ev.predict.options)) return;
+    const choice = ev.predict.options.find((opt) => opt.id === choiceId);
+    if (!choice) return;
+    state.simPredictions[ev.id] = choiceId;
+    saveState(false);
+    document.querySelectorAll('.option-card--sim[data-action="sim-predict"]').forEach((card) => {
+      const selected = card.dataset.choiceId === choiceId;
+      card.classList.toggle("is-selected", selected);
+      card.setAttribute("aria-pressed", selected ? "true" : "false");
+      const mark = card.querySelector(".option-mark");
+      if (mark) mark.innerHTML = optionMarkHTML(selected);
+    });
+    const nextBtn = document.getElementById("simNextBtn");
+    if (nextBtn) nextBtn.disabled = false;
+    const note = document.getElementById("simNextNote");
+    if (note) note.textContent = "پیش‌بینی این رویداد ثبت شد؛ می‌توانی به رویداد بعدی بروی.";
+  }
+
   function goSim(delta) {
     if (state.phase !== "simulator") return;
     const events = simEventsForLevel(state.level);
+    const current = events[clamp(state.simIndex, 0, events.length - 1)];
+    if (delta > 0 && current && !state.simPredictions[current.id]) return;
     const next = state.simIndex + delta;
     if (next < 0) return;
     if (next >= events.length) {
@@ -1408,14 +1886,23 @@
 
   function evaluateRun() {
     const mistakes = [];
+    const rescuedMotion = motionRescued();
+    let allCorrectSelected = true;
+    let anyWrongSelected = false;
     for (const section of D.SECTIONS) {
       const ids = state.confirmed[String(section.id)] || [];
       const selected = new Set(ids);
       for (const opt of section.options) {
         const isSelected = selected.has(opt.id);
         if (isSelected && !opt.correct) {
+          anyWrongSelected = true;
+          /* اگر حسگر حرکت با مقایسهٔ دو نشانه و آزمایش برگ/سایه کنترل شده باشد، هشدار اشتباه به تنهایی به او نسبت داده نمی‌شود. */
+          if (opt.id === "s3-motion" && rescuedMotion) continue;
           mistakes.push(buildMistake("wrong", section.id, opt.id, opt.consequence, optionText(opt), outcomeText(opt)));
-        } else if (!isSelected && opt.correct) {
+        } else if (!opt.correct && !isSelected) {
+          continue;
+        } else if (opt.correct && !isSelected) {
+          allCorrectSelected = false;
           mistakes.push(buildMistake("missed", section.id, opt.id, opt.consequence, optionText(opt), outcomeText(opt)));
         }
       }
@@ -1424,29 +1911,29 @@
     const spent = spentAll();
     const coinsLeft = Math.max(0, TOTAL_COINS - spent.coins);
     const energyLeft = Math.max(0, TOTAL_ENERGY - spent.energy);
-    if (coinsLeft <= 0 || energyLeft <= 0) {
-      const both = coinsLeft <= 0 && energyLeft <= 0;
-      const label = both
-        ? "باقی‌ماندهٔ بودجه و انرژی: ۰ سکه و ۰ واحد"
-        : coinsLeft <= 0
-          ? `باقی‌ماندهٔ بودجه: ۰ سکه (انرژی باقی‌مانده: ${fa(energyLeft)} واحد)`
-          : `باقی‌ماندهٔ انرژی: ۰ واحد (سکهٔ باقی‌مانده: ${fa(coinsLeft)} سکه)`;
+    const reserveShort = reserveBelow(coinsLeft, energyLeft);
+    if (reserveShort) {
+      const belowCoins = coinsLeft < RESERVE.coins;
+      const belowEnergy = energyLeft < RESERVE.energy;
+      const both = belowCoins && belowEnergy;
+      const label = `ذخیرهٔ نگهداری کافی نماند: ${fa(coinsLeft)} سکه و ${fa(energyLeft)} واحد انرژی باقی ماند؛ هدف دست‌کم ${fa(RESERVE.coins)} سکه و ${fa(RESERVE.energy)} انرژی بود.`;
       let outcome;
       if (state.level === 1) {
-        if (both) outcome = "همهٔ بودجه و انرژی خرج شد و چیزی برای تمیز‌کردن، تعمیر و ادامهٔ کار برج نماند؛ سنسورها کثیف و چراغ‌ها خاموش ماندند.";
-        else if (coinsLeft <= 0) outcome = "سکه‌ای برای تعمیر و تمیز‌کردن برج نماند؛ سنسورها کثیف شدند و برج درست کار نکرد.";
-        else outcome = "انرژی برای ادامهٔ کار برج نماند؛ چراغ‌ها خاموش شدند و شهروندان ربات گیج ماندند.";
+        if (both) outcome = "ذخیرهٔ نگهداری کافی نماند؛ برای تمیز‌کردن و تعمیر برج هم سکه و هم انرژی کم آمد و سنسورها کثیف و چراغ‌ها خاموش ماندند.";
+        else if (belowCoins) outcome = "سکهٔ کافی برای تمیز‌کردن و تعمیر برج کنار نماند؛ سنسورها کثیف شدند و برج در باران و شلوغی درست کار نکرد.";
+        else outcome = "انرژی کافی برای تمیز‌کردن سنسورها و ادامهٔ کار برج کنار نماند؛ چراغ‌ها خاموش شدند و شهروندان ربات گیج ماندند.";
       } else if (both) {
-        outcome = "وقتی همهٔ بودجه و انرژی در ساخت خرج شود، برای تمیز‌کردن سنسورها، تعمیر برج و ادامهٔ کار چیزی نمی‌ماند؛ سنسورها کثیف می‌شوند و چراغ‌ها خاموش می‌مانند.";
-      } else if (coinsLeft <= 0) {
-        outcome = "خرج‌شدن همهٔ سکه‌ها یعنی برای تعمیر و تمیز‌کردن برج ذخیره‌ای نمانده است؛ سنسورها کثیف می‌شوند و برج در باران و شلوغی درست کار نمی‌کند.";
+        outcome = "وقتی ذخیرهٔ نگهداری کمتر از هدف (۲ سکه و ۱ انرژی) بماند، برای تمیز‌کردن حسگرها، تعمیر برج و ادامهٔ کار سکه و انرژی کافی نمی‌ماند؛ حسگرها کثیف می‌شوند و چراغ‌ها خاموش می‌مانند.";
+      } else if (belowCoins) {
+        outcome = "باقی‌ماندن کمتر از ۲ سکه یعنی برای تعمیر و تمیز‌کردن برج ذخیرهٔ کافی نمانده است؛ حسگرها کثیف می‌شوند و برج در باران و شلوغی درست کار نمی‌کند.";
       } else {
-        outcome = "خرج‌شدن همهٔ انرژی شهر یعنی برج توان ادامهٔ کار و نگهداری ندارد؛ چراغ‌ها خاموش می‌شوند و شهروندان ربات سرگردان می‌مانند.";
+        outcome = "باقی‌ماندن کمتر از ۱ واحد انرژی یعنی برج توان ادامهٔ کار و نگهداری ندارد؛ چراغ‌ها خاموش می‌شوند و شهروندان ربات سرگردان می‌مانند.";
       }
       mistakes.push(buildMistake("maintenance", 7, "maintenance", 10, label, outcome));
     }
 
-    const success = mistakes.length === 0;
+    /* موفقیت کامل فقط با همهٔ انتخاب‌های درست، بدون هیچ انتخاب اشتباه و با ذخیرهٔ نگهداری کافی. */
+    const success = allCorrectSelected && !anyWrongSelected && !reserveShort && mistakes.length === 0;
     const extra = {
       coinsLeft,
       energyLeft,
@@ -1455,6 +1942,8 @@
       prediction: state.prediction.slice(),
       attempt: state.attempt,
       level: state.level,
+      reserveShort,
+      motionRescued: rescuedMotion,
     };
     if (S2 && S2.evaluation && typeof S2.evaluation.buildResult === "function") {
       return S2.evaluation.buildResult({
@@ -1486,8 +1975,21 @@
     return Object.assign({ success, chaos, consequences, successSections: computeSuccessSections(state.confirmed), mistakes }, extra);
   }
 
+  function workshopFieldsForProduct() {
+    const w = state.workshop || {};
+    const data = D.WORKSHOP || { limitations: [] };
+    const saved = w.saved && w.limitationId && w.nextStepText && w.nextStepText.trim().length >= 3;
+    if (!saved) return {};
+    const item = (data.limitations || []).find((entry) => entry.id === w.limitationId);
+    return {
+      childLimitation: item ? item.label : "",
+      childNextStep: w.nextStepText.trim(),
+      workshopSavedAt: w.savedAt || null,
+    };
+  }
+
   function saveProduct(completedAt) {
-    const product = {
+    const product = Object.assign({
       id: D.PRODUCT.id,
       name: D.PRODUCT.name,
       mission: D.PRODUCT.mission,
@@ -1495,7 +1997,7 @@
       nextStep: D.PRODUCT.nextStep,
       completedAt,
       level: state.level,
-    };
+    }, workshopFieldsForProduct());
     /* مسیر مشترک فصل دوم: ذخیره در کارگاه، ثبت پیشرفت/سامانهٔ شهر و شروع تایمر روزانهٔ مأموریت بعد. */
     if (S2 && S2.progress && typeof S2.progress.recordMissionSuccess === "function") {
       try {
@@ -1527,6 +2029,39 @@
     }
   }
 
+  function persistChildProduct() {
+    let list = [];
+    try {
+      const raw = localStorage.getItem(PRODUCTS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) list = parsed.filter((item) => item && typeof item === "object");
+    } catch (error) {
+      list = [];
+    }
+    const fields = workshopFieldsForProduct();
+    const index = list.findIndex((item) => item.id === D.PRODUCT.id);
+    if (index === -1) {
+      const base = Object.assign({
+        id: D.PRODUCT.id,
+        name: D.PRODUCT.name,
+        mission: D.PRODUCT.mission,
+        limitation: D.PRODUCT.limitation,
+        nextStep: D.PRODUCT.nextStep,
+        completedAt: state.completedAt || new Date().toISOString(),
+        level: state.level,
+      }, fields);
+      list = [base].concat(list).slice(0, MAX_ATTEMPTS_KEPT);
+    } else {
+      list[index] = Object.assign({}, list[index], fields);
+    }
+    try {
+      localStorage.setItem(PRODUCTS_KEY, JSON.stringify(list));
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
   function confirmPrediction() {
     if (state.phase !== "prediction" || state.prediction.length === 0) return;
     stopSpeech();
@@ -1539,7 +2074,7 @@
       state.completed = true;
       state.completedAt = state.completedAt || now;
       state.failedAttempts = 0;
-      state.badges = { builder: true, safety: true, uncertain: true };
+      state.badges = { builder: true, safety: false, uncertain: false };
       const saved = saveProduct(now);
       if (!saved) storageOk = false;
     } else {
@@ -1565,11 +2100,138 @@
     state.confirmed = {};
     state.draft = [];
     state.simIndex = 0;
+    state.simPredictions = {};
+    state.hints = {};
     state.prediction = [];
+    state.transfer = { answers: {}, submitted: false };
+    state.workshop = { limitationId: "", nextStepText: "", saved: false, savedAt: null };
     state.lastResult = null;
     state.finalStep = 0;
     saveState(false);
     render({ focus: true });
+  }
+
+  /* ---------- راهنمای مرحله‌ای، تمرین انتقال و کارگاه ---------- */
+  function advanceHint() {
+    if (state.phase !== "section") return;
+    const section = sectionById(state.step);
+    if (!section || !section.hint) return;
+    const current = clamp(parseInt(state.hints[String(section.id)], 10) || 0, 0, 3);
+    const max = state.failedAttempts >= 2 ? 3 : 2;
+    if (current >= max) return;
+    state.hints[String(section.id)] = current + 1;
+    saveState(false);
+    render({ focus: false, scroll: false });
+  }
+
+  function updateTransferUI() {
+    const data = D.TRANSFER;
+    if (!data) return;
+    const answers = state.transfer.answers || {};
+    document.querySelectorAll('[data-action="transfer-answer"]').forEach((card) => {
+      const qid = card.dataset.qId;
+      const oid = card.dataset.optId;
+      const selected = answers[qid] === oid;
+      card.classList.toggle("is-selected", selected);
+      card.setAttribute("aria-pressed", selected ? "true" : "false");
+      card.disabled = !!state.transfer.submitted;
+      const mark = card.querySelector(".option-mark");
+      if (mark) mark.innerHTML = optionMarkHTML(selected);
+    });
+    const allAnswered = data.questions.every((q) => !!answers[q.id]);
+    const btn = document.getElementById("transferSubmitBtn");
+    if (btn) btn.disabled = !allAnswered || !!state.transfer.submitted;
+    const note = document.getElementById("transferNote");
+    if (note) note.textContent = state.transfer.submitted
+      ? "پاسخ‌هایت ذخیره شد و بازخوردش را پایین می‌بینی."
+      : allAnswered
+        ? "همهٔ موقعیت‌ها پاسخ داده شد؛ برای دیدن بازخورد، پاسخ‌ها را ثبت کن."
+        : "برای هر سه موقعیت یک پاسخ انتخاب کن.";
+  }
+
+  function answerTransfer(qId, optId) {
+    if (state.transfer.submitted || !D.TRANSFER) return;
+    const question = D.TRANSFER.questions.find((q) => q.id === qId);
+    if (!question || !question.options.some((opt) => opt.id === optId)) return;
+    state.transfer.answers[qId] = optId;
+    saveState(false);
+    updateTransferUI();
+  }
+
+  function submitTransfer() {
+    if (!D.TRANSFER || state.transfer.submitted) return;
+    const allAnswered = D.TRANSFER.questions.every((q) => !!state.transfer.answers[q.id]);
+    if (!allAnswered) return;
+    state.transfer.submitted = true;
+    saveState(true);
+    render({ focus: false, scroll: false });
+  }
+
+  function updateWorkshopUI() {
+    const w = state.workshop || {};
+    document.querySelectorAll('[data-action="workshop-limit"]').forEach((card) => {
+      const selected = card.dataset.limitId === w.limitationId;
+      card.classList.toggle("is-selected", selected);
+      card.setAttribute("aria-pressed", selected ? "true" : "false");
+      const mark = card.querySelector(".option-mark");
+      if (mark) mark.innerHTML = optionMarkHTML(selected);
+    });
+    const saved = !!w.saved && !!w.limitationId && (w.nextStepText || "").trim().length >= 3;
+    const note = document.getElementById("workshopNote");
+    if (note) note.textContent = saved
+      ? "انتخاب و جملهٔ تو در کارت کارگاه ذخیره شد."
+      : "برای ذخیره، یک محدودیت انتخاب کن و جملهٔ کوتاهی بنویس.";
+    const savedBox = document.getElementById("workshopSaved");
+    if (savedBox) {
+      const item = D.WORKSHOP ? D.WORKSHOP.limitations.find((entry) => entry.id === w.limitationId) : null;
+      savedBox.classList.toggle("is-saved", saved);
+      savedBox.innerHTML = saved
+        ? `<p><b>ذخیرهٔ تو در کارت کارگاه:</b> «${esc(item ? item.label : "")}»</p><p class="workshop-saved__sentence">«${esc((w.nextStepText || "").trim())}»</p>`
+        : `<p><b>ذخیرهٔ تو در کارت کارگاه:</b> هنوز ذخیره نشده است.</p>`;
+    }
+    const childLimit = document.getElementById("productChildLimit");
+    if (childLimit) {
+      const item = saved && D.WORKSHOP ? D.WORKSHOP.limitations.find((entry) => entry.id === w.limitationId) : null;
+      childLimit.textContent = saved ? `«${item ? item.label : ""}»` : "هنوز خودت انتخاب نکرده‌ای و ذخیره نکرده‌ای.";
+    }
+    const childNext = document.getElementById("productChildNext");
+    if (childNext) {
+      childNext.textContent = saved ? `«${(w.nextStepText || "").trim()}»` : "هنوز جملهٔ خودت را ننوشته‌ای.";
+    }
+  }
+
+  function chooseWorkshopLimit(id) {
+    if (!D.WORKSHOP || !D.WORKSHOP.limitations.some((item) => item.id === id)) return;
+    state.workshop.limitationId = id;
+    state.workshop.saved = false;
+    state.workshop.savedAt = null;
+    saveState(false);
+    updateWorkshopUI();
+  }
+
+  function saveWorkshop() {
+    if (!D.WORKSHOP) return;
+    const ta = document.getElementById("workshopNextStep");
+    if (ta) state.workshop.nextStepText = ta.value.slice(0, 180);
+    const limitOk = D.WORKSHOP.limitations.some((item) => item.id === state.workshop.limitationId);
+    const textOk = (state.workshop.nextStepText || "").trim().length >= 3;
+    if (!limitOk || !textOk) {
+      state.workshop.saved = false;
+      saveState(false);
+      updateWorkshopUI();
+      const note = document.getElementById("workshopNote");
+      if (note) note.textContent = !limitOk
+        ? "اول یک محدودیت واقعی برای برج انتخاب کن."
+        : "جملهٔ کوتاهی بنویس (دست‌کم چند کلمه) تا در کارت کارگاه ذخیره شود.";
+      return;
+    }
+    if (ta) ta.value = state.workshop.nextStepText.trim();
+    state.workshop.nextStepText = state.workshop.nextStepText.trim();
+    state.workshop.saved = true;
+    state.workshop.savedAt = new Date().toISOString();
+    saveState(true);
+    persistChildProduct();
+    updateWorkshopUI();
   }
 
   /* ---------- رویدادها ---------- */
@@ -1583,10 +2245,14 @@
       toggleOption(target.dataset.optionId);
     } else if (action === "confirm-section") {
       confirmSection();
+    } else if (action === "hint-next") {
+      advanceHint();
     } else if (action === "sim-prev") {
       goSim(-1);
     } else if (action === "sim-next") {
       goSim(1);
+    } else if (action === "sim-predict") {
+      toggleSimPrediction(target.dataset.choiceId);
     } else if (action === "toggle-prediction") {
       togglePrediction(target.dataset.predId);
     } else if (action === "confirm-prediction") {
@@ -1595,9 +2261,29 @@
       nextFinalStep();
     } else if (action === "choose-level") {
       chooseLevel();
+    } else if (action === "transfer-answer") {
+      answerTransfer(target.dataset.qId, target.dataset.optId);
+    } else if (action === "submit-transfer") {
+      submitTransfer();
+    } else if (action === "workshop-limit") {
+      chooseWorkshopLimit(target.dataset.limitId);
+    } else if (action === "save-workshop") {
+      saveWorkshop();
     } else if (action === "speak") {
       speakCurrent();
     }
+  }
+
+  function handleInput(event) {
+    const target = event.target;
+    if (!target || target.id !== "workshopNextStep") return;
+    state.workshop.nextStepText = target.value.slice(0, 180);
+    if (state.workshop.saved) {
+      state.workshop.saved = false;
+      state.workshop.savedAt = null;
+      updateWorkshopUI();
+    }
+    saveState(false);
   }
 
   function handleChange(event) {
@@ -1630,10 +2316,26 @@
     }
   }
 
+  function warmAllMissionMedia() {
+    if (!S2 || !S2.media || typeof S2.media.warm !== "function") return;
+    if (navigator.onLine === false) return;
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (conn && (conn.saveData === true || /(^|-)2g$/.test(String(conn.effectiveType || "")))) return;
+    window.setTimeout(() => {
+      try {
+        const pending = S2.media.warm("m1");
+        if (pending && typeof pending.catch === "function") pending.catch(() => {});
+      } catch (error) {
+        /* گرم‌کردن کش رسانه اختیاری است */
+      }
+    }, 1400);
+  }
+
   function boot() {
     registerMissionMeta();
     document.addEventListener("click", handleClick);
     document.addEventListener("change", handleChange);
+    document.addEventListener("input", handleInput);
     document.addEventListener("keydown", handleKeydown);
     window.addEventListener("online", handleOnlineChange);
     window.addEventListener("offline", handleOnlineChange);
@@ -1641,6 +2343,7 @@
     render({ focus: false, scroll: false });
     registerServiceWorker();
     if (state.started && state.phase !== "intro") warmMissionMedia();
+    warmAllMissionMedia();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

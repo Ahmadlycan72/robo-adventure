@@ -1898,35 +1898,36 @@
   function season2Badges(m) {
     const b = m.badges || {};
     const builder = !!m.completed && b.builder !== false;
-    const safety = !!m.completed && b.safety !== false;
-    const uncertain = !!m.completed && b.uncertain !== false;
+    /* نشان‌های بعدی فصل فقط با محتوای واقعی مأموریت‌های بعدی باز می‌شوند؛ با مأموریت اول همه باز نمی‌شوند. */
+    const safety = false;
+    const uncertain = false;
     return [
       {
         id: "builder",
-        name: "نشان سازندهٔ برج",
+        name: "نشان مأموریت اول: سازندهٔ برج",
         desc: "مأموریت اول «برج چشم‌وگوش شهر» را با موفقیت کامل کنی، برج را روشن کنی و محصول را در کارگاه ذخیره کنی.",
         img: "assets/s2/mission1-step7-presentation-maintenance.webp",
-        alt: "نشان سازندهٔ برج؛ روبو و مَش ربات در شهر روشن کنار برج",
+        alt: "نشان مأموریت اول؛ روبو و مَش ربات در شهر روشن کنار برج",
         earned: builder,
         state: builder ? "گرفته‌ای" : "هنوز نگرفته‌ای",
       },
       {
         id: "safety",
         name: "نشان نگهبان ایمنی",
-        desc: "در طراحی برج، دادهٔ لازم، حریم خصوصی شهروندان ربات، حالت امن موقت و نگهبان ربات را درست انتخاب کنی.",
+        desc: "این نشان به مأموریت‌های بعدی فصل دوم وصل است و هنوز محتوایش اضافه نشده است.",
         img: "assets/s2/mission1-step5-safety-privacy.webp",
         alt: "نشان نگهبان ایمنی؛ روبو و مَش ربات کنار سپر حریم و کلیدهای ایمنی",
         earned: safety,
-        state: safety ? "گرفته‌ای" : "هنوز نگرفته‌ای",
+        state: "هنوز فعال نشده؛ با مأموریت‌های بعدی باز می‌شود",
       },
       {
         id: "uncertain",
         name: "نشان «مطمئن نیستم»",
-        desc: "هنگام اختلاف نشانه‌ها، حالت امن موقت و نگهبان ربات را انتخاب کنی و حدس قطعی نزنی.",
+        desc: "این نشان به مأموریت‌های بعدی فصل دوم وصل است و هنوز محتوایش اضافه نشده است.",
         img: "assets/s2/mission1-step6-testing-fixing.webp",
         alt: "نشان مطمئن نیستم؛ روبو و مَش ربات در حال آزمایش برج روی گذرگاه",
         earned: uncertain,
-        state: uncertain ? "گرفته‌ای" : "هنوز نگرفته‌ای",
+        state: "هنوز فعال نشده؛ با مأموریت‌های بعدی باز می‌شود",
       },
     ];
   }
@@ -2023,20 +2024,41 @@
     products.forEach((p) => { if (p && p.id) byId[p.id] = p; });
     const fallbackM1 = m && m.completed && m.card && m.card.name ? { id: "m1", name: m.card.name } : null;
     if (fallbackM1 && !byId.m1) byId.m1 = fallbackM1;
-    const mission = engine.missions.get("m1");
-    if (!mission) return "";
-    const online = completedIds.indexOf("m1") !== -1 && !!byId.m1;
-    const product = byId.m1;
-    const slot = `<article class="s2-exhibit-slot ${online ? "is-online" : "is-pending"}" data-s2-exhibit="${esc(mission.id)}">
+    const missions = engine.missions.list();
+    const total = missions.length;
+    const doneCount = missions.filter((mission) => completedIds.indexOf(mission.id) !== -1).length;
+    const open = total > 0 && doneCount >= total;
+    const slots = missions.map((mission) => {
+      const done = completedIds.indexOf(mission.id) !== -1;
+      const product = byId[mission.id];
+      let cls = "is-pending";
+      let state = "به‌زودی؛ هنوز محتوایش اضافه نشده است";
+      if (done && open) {
+        cls = "is-online";
+        state = `✓ در نمایشگاه${product && product.name ? " · " + esc(product.name) : ""}`;
+      } else if (done) {
+        cls = "is-workshop";
+        state = `✓ کارت در کارگاه ذخیره شد${product && product.name ? " · " + esc(product.name) : ""}؛ نمایشگاه بعد از تکمیل همهٔ مأموریت‌های فصل باز می‌شود`;
+      } else if (mission.built) {
+        state = "هنوز محصولی برای نمایشگاه نساخته‌ای";
+      }
+      return `<article class="s2-exhibit-slot ${cls}" data-s2-exhibit="${esc(mission.id)}">
         <span class="s2-exhibit-slot__icon" aria-hidden="true">${mission.icon}</span>
         <div>
           <span class="s2-exhibit-slot__num">مأموریت ${toFa(mission.order)}</span>
           <strong>${esc(mission.title)}</strong>
-          <span class="s2-exhibit-slot__state">${online ? `✓ در نمایشگاه${product && product.name ? " · " + esc(product.name) : ""}` : "هنوز محصولی برای نمایشگاه نساخته‌ای"}</span>
+          <span class="s2-exhibit-slot__state">${state}</span>
         </div>
       </article>`;
-    return `<div class="s2-exhibition-progress"><b>${online ? "مأموریت اول در نمایشگاه است" : "نمایشگاه منتظر اولین محصول توست"}</b><span>مأموریت‌های ۲ تا ۷ به‌زودی به شهر و نمایشگاه اضافه می‌شوند.</span></div>
-      <div class="s2-exhibit-grid">${slot}</div>`;
+    }).join("");
+    const headline = open
+      ? "نمایشگاه هفت‌سامانه‌ای شهر باز است"
+      : `در مسیر ساخت شهر · ${toFa(doneCount)} از ${toFa(total)} مأموریت کامل شده`;
+    const sub = open
+      ? "محصول هر هفت مأموریت در نمایشگاه پایانی دیده می‌شود."
+      : "نمایشگاه پایانی تا کامل‌شدن همهٔ مأموریت‌های فصل باز نمی‌شود؛ محصول مأموریت اول در کارگاه نگهداری می‌شود و مأموریت‌های ۲ تا ۷ به‌زودی اضافه می‌شوند.";
+    return `<div class="s2-exhibition-progress"><b>${headline}</b><span>${sub}</span></div>
+      <div class="s2-exhibit-grid">${slots}</div>`;
   }
 
   function renderSeason2Home() {
@@ -2067,7 +2089,9 @@
       return `<span class="s2-step ${cls}"></span>`;
     }).join("");
     const cityImage = completed ? "assets/s2/consequences/consequence-12.webp" : "assets/s2/season2-home-city-map.webp";
-    const exhibitImage = completed ? "assets/s2/consequences/consequence-12.webp" : "assets/s2/mission1-step7-presentation-maintenance.webp";
+    const totalMissions = engineRef ? engineRef.missions.list().length : 7;
+    const exhibitionOpen = totalMissions > 0 && completedIds.length >= totalMissions;
+    const exhibitImage = exhibitionOpen ? "assets/s2/consequences/consequence-12.webp" : completed ? "assets/s2/mission1-step7-presentation-maintenance.webp" : "assets/s2/season2-home-city-map.webp";
     const missionImage = completed ? "assets/s2/consequences/consequence-12.webp" : "assets/s2/scene-entry.webp";
     /* عکس اصلی شهر بلافاصله بارگذاری می‌شود؛ عکس‌های پایین صفحه در زمان بیکاری و با احترام به اینترنت کاربر پیش‌بارگذاری می‌شوند. */
     mediaPreload([
@@ -2134,14 +2158,14 @@
           </div>
           <div class="s2-exhibit">
             <span class="s2-exhibit__media media-frame is-loading" data-media-frame>
-              <img class="media-img" data-media-img src="${exhibitImage}" alt="${completed ? "نمایشگاه پایانی شهر سازنده‌ها؛ برج روشن، روبو و مَش ربات و شهروندان ربات در شهر بیدار" : "نمایشگاه پایانی شهر سازنده‌ها؛ روبو و مَش ربات و شهروندان ربات در شهر روشن کنار برج و گذرگاه امن"}" width="1600" height="900" loading="lazy" decoding="async" />
+              <img class="media-img" data-media-img src="${exhibitImage}" alt="${exhibitionOpen ? "نمایشگاه پایانی شهر سازنده‌ها؛ برج روشن، روبو و مَش ربات و شهروندان ربات در شهر بیدار" : "شهر سازنده‌ها در مسیر ساخت؛ روبو و مَش ربات کنار برج و گذرگاه شهر"}" width="1600" height="900" loading="lazy" decoding="async" />
               ${mediaLoaderHTML()}
               ${mediaErrorHTML()}
             </span>
             <div class="s2-exhibit__body">
-              <span class="s2-pill ${completed ? "is-on" : ""}">${completed ? "نمایشگاه باز شد" : "در انتظار اولین محصول"}</span>
-              <h3>${completed ? "محصول تو در نمایشگاه شهر نشسته است" : "هنوز محصولی برای نمایشگاه نساخته‌ای"}</h3>
-              <p>${completed ? `کارت محصول «${esc(productName || "برج چشم‌وگوش شهر")}» در نمایشگاه پایانی و کارگاه فصل دوم ثبت شد.${completedDate ? ` تاریخ ثبت: ${esc(completedDate)}` : ""}` : "با کامل‌کردن مأموریت اول «برج چشم‌وگوش شهر»، کارت محصول تو همین‌جا به نمایش گذاشته می‌شود و برج شهر روشن می‌شود."}</p>
+              <span class="s2-pill ${exhibitionOpen ? "is-on" : ""}">${exhibitionOpen ? "نمایشگاه باز شد" : "در مسیر ساخت شهر"}</span>
+              <h3>${exhibitionOpen ? "محصول تو در نمایشگاه شهر نشسته است" : completed ? "مأموریت اول انجام شد؛ نمایشگاه هنوز باز نشده است" : "هنوز محصولی برای نمایشگاه نساخته‌ای"}</h3>
+              <p>${exhibitionOpen ? `کارت محصول «${esc(productName || "برج چشم‌وگوش شهر")}» در نمایشگاه پایانی و کارگاه فصل دوم ثبت شد.${completedDate ? ` تاریخ ثبت: ${esc(completedDate)}` : ""}` : completed ? `کارت محصول «${esc(productName || "برج چشم‌وگوش شهر")}» در کارگاه فصل دوم ذخیره شد.${completedDate ? ` تاریخ ثبت: ${esc(completedDate)}` : ""} نمایشگاه پایانی وقتی باز می‌شود که هر ۷ مأموریت فصل کامل شوند؛ مأموریت‌های ۲ تا ۷ هنوز آماده نشده‌اند.` : "با کامل‌کردن مأموریت اول «برج چشم‌وگوش شهر»، کارت محصول تو در کارگاه فصل دوم ذخیره می‌شود. نمایشگاه پایانی بعد از کامل‌شدن همهٔ مأموریت‌های فصل باز می‌شود."}</p>
               ${completed ? `<a class="btn btn--ghost btn--sm" href="mission1.html">دیدن کارت محصول و نتیجه</a>` : ""}
             </div>
           </div>
@@ -2161,7 +2185,9 @@
                   <strong>${esc(p.name || "برج چشم‌وگوش شهر")}</strong>
                   <span>${esc(p.mission || "مأموریت اول: برج چشم‌وگوش شهر")}</span>
                   ${p.limitation ? `<p><b>محدودیت باقی‌مانده:</b> ${esc(p.limitation)}</p>` : ""}
+                  ${p.childLimitation ? `<p><b>محدودیت انتخابی کودک:</b> ${esc(p.childLimitation)}</p>` : ""}
                   ${p.nextStep ? `<p><b>قدم بعدی:</b> ${esc(p.nextStep)}</p>` : ""}
+                  ${p.childNextStep ? `<p><b>قدم بعدی به زبان کودک:</b> ${esc(p.childNextStep)}</p>` : ""}
                   ${p.completedAt ? `<small>${esc(formatBadgeDate(p.completedAt))}</small>` : ""}
                 </div>
               </li>`).join("")}
