@@ -1,0 +1,405 @@
+/* ============================================================
+   ماجراجویی‌های روبو — وضعیت بارگذاری تصاویر
+   قاب‌های تصویر ابعاد ثابت دارند تا صفحه هنگام بارگذاری نپرد،
+   و تا آماده‌شدن عکس، نشانگر روشن و خوانا دیده می‌شود.
+   ============================================================ */
+
+.media-frame {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 90% at 20% 0%, rgba(39, 224, 208, 0.16), transparent 55%),
+    linear-gradient(145deg, #241d63 0%, #14113c 48%, #0b0926 100%);
+}
+
+.media-frame > .media-img {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.012);
+  transition: opacity 0.36s ease, transform 0.55s var(--ease, ease);
+}
+
+.media-frame.is-loaded > .media-img {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.media-loader {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 14px;
+  color: #e7e3ff;
+  font-family: "Vazirmatn", "Tahoma", "Segoe UI", sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.7;
+  text-align: center;
+  pointer-events: none;
+  background:
+    radial-gradient(90% 70% at 22% 12%, rgba(39, 224, 208, 0.14), transparent 60%),
+    radial-gradient(80% 70% at 82% 88%, rgba(255, 209, 92, 0.1), transparent 58%),
+    linear-gradient(145deg, rgba(36, 29, 99, 0.96), rgba(13, 11, 38, 0.98));
+  overflow: hidden;
+  transition: opacity 0.28s ease, visibility 0.28s ease;
+}
+
+.media-loader::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, 0.1) 48%, transparent 64%);
+  transform: translateX(110%);
+  animation: robo-media-shimmer 1.7s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.media-loader > * {
+  position: relative;
+  z-index: 1;
+}
+
+.media-spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.16);
+  border-top-color: #27e0d0;
+  border-right-color: #ffd15c;
+  box-shadow: 0 0 22px -4px rgba(39, 224, 208, 0.65);
+  animation: robo-media-spin 0.9s linear infinite;
+}
+
+.media-loader__text {
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+
+.media-frame.is-loaded > .media-loader {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.media-error {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  color: #ffe6e9;
+  font-family: "Vazirmatn", "Tahoma", "Segoe UI", sans-serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.8;
+  text-align: center;
+  background: linear-gradient(150deg, rgba(64, 25, 64, 0.96), rgba(20, 12, 44, 0.98));
+}
+
+.media-frame.is-error > .media-error {
+  display: flex;
+}
+
+.media-frame.is-error > .media-loader {
+  display: none;
+}
+
+.media-frame.is-error > .media-img {
+  opacity: 0;
+}
+
+.media-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 209, 92, 0.65);
+  background: rgba(255, 209, 92, 0.16);
+  color: #ffe9b0;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.media-retry:hover,
+.media-retry:focus-visible {
+  background: rgba(255, 209, 92, 0.28);
+}
+
+@keyframes robo-media-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes robo-media-shimmer {
+  0% { transform: translateX(110%); }
+  70%, 100% { transform: translateX(-110%); }
+}
+
+/* قاب‌های تصویر موجود که ابعاد ثابت خودشان را دارند */
+.hero-city.media-frame,
+.scene-figure.media-frame,
+.sim-figure.media-frame,
+.outcome-figure.media-frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+.hero-city.media-frame > .media-img,
+.scene-figure.media-frame > .media-img,
+.sim-figure.media-frame > .media-img,
+.outcome-figure.media-frame > .media-img {
+  position: absolute;
+  inset: 0;
+}
+
+.hero-city.media-frame > figcaption,
+.scene-figure.media-frame > figcaption,
+.sim-figure.media-frame > figcaption {
+  z-index: 4;
+}
+
+/* بنرهای صفحهٔ اصلی و کارت‌های فصل */
+.season-banner > .season-banner__img {
+  opacity: 0;
+  transition: opacity 0.36s ease;
+}
+
+.season-banner.is-loaded > .season-banner__img {
+  opacity: 1;
+}
+
+.season-banner > .media-loader,
+.season-banner > .media-error {
+  z-index: 0;
+}
+
+.season-banner.is-loaded > .media-loader {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.season-banner.is-error > .media-loader {
+  display: none;
+}
+
+.season-banner.is-error > .media-error {
+  display: flex;
+}
+
+.season-banner.is-error > .season-banner__img {
+  opacity: 0;
+}
+
+.season-banner.is-error > .season-banner__body {
+  opacity: 0.14;
+}
+
+.season-banner.is-error > .season-banner__shade {
+  opacity: 0;
+}
+
+.season-banner > .media-error {
+  justify-content: center;
+  padding: 24px;
+  z-index: 3;
+  background: linear-gradient(180deg, rgba(8, 7, 29, 0.94), rgba(8, 7, 29, 0.98));
+  color: #ffe6e9;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+
+.season-banner > .media-error .media-retry {
+  pointer-events: auto;
+}
+
+.season-banner > .media-loader {
+  background:
+    radial-gradient(90% 70% at 22% 12%, rgba(39, 224, 208, 0.2), transparent 60%),
+    linear-gradient(145deg, rgba(36, 29, 99, 0.96), rgba(13, 11, 38, 0.98));
+}
+
+.season-banner > .season-banner__body {
+  z-index: 2;
+  transition: opacity 0.3s ease;
+}
+
+.season-banner.is-loading > .season-banner__body {
+  opacity: 0;
+}
+
+.season-banner.is-loaded > .season-banner__body {
+  opacity: 1;
+}
+
+.s1-hub-card__media.is-loaded > img,
+.s2-exhibit__media.is-loaded > img,
+.s2-empty__media.is-loaded > img {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.s1-hub-card__media .media-loader,
+.s2-exhibit__media .media-loader,
+.s2-empty__media .media-loader {
+  font-size: 0.7rem;
+  gap: 6px;
+}
+
+.s1-hub-card__media .media-spinner,
+.s2-exhibit__media .media-spinner,
+.s2-empty__media .media-spinner {
+  width: 26px;
+  height: 26px;
+  border-width: 2.5px;
+}
+
+.season-banner__img,
+.s1-hub-card__media img,
+.s2-exhibit__media img,
+.s2-empty__media img {
+  transition: opacity 0.36s ease, transform 0.55s var(--ease, ease);
+}
+
+.s1-hub-card__media,
+.s2-exhibit__media,
+.s2-empty__media {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  isolation: isolate;
+  background:
+    radial-gradient(120% 90% at 20% 0%, rgba(39, 224, 208, 0.16), transparent 55%),
+    linear-gradient(145deg, #241d63 0%, #14113c 48%, #0b0926 100%);
+}
+
+.s1-hub-card__media {
+  aspect-ratio: 16 / 9;
+}
+
+.s1-hub-card__media img,
+.s2-exhibit__media img,
+.s2-empty__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.012);
+}
+
+.s2-exhibit__media {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  flex: none;
+  border-radius: 19px;
+  border: 1px solid rgba(255, 209, 92, 0.25);
+}
+
+.s2-empty__media {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  flex: none;
+  border-radius: 15px;
+  border: 1px solid rgba(174, 239, 255, 0.16);
+}
+
+.s2-exhibit__media > img,
+.s2-empty__media > img {
+  position: absolute;
+  inset: 0;
+}
+
+.s1-hub-card__media.is-loaded > img,
+.s2-exhibit__media.is-loaded > img,
+.s2-empty__media.is-loaded > img {
+  opacity: 1;
+  transform: none;
+}
+
+/* قاب عکس کتاب مصور: دقیقاً هم‌اندازهٔ نسبت واقعی عکس، بدون نوار خالی */
+.book-media {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin: 0 auto;
+  vertical-align: top;
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(120% 90% at 20% 0%, rgba(39, 224, 208, 0.16), transparent 55%),
+    linear-gradient(145deg, #241d63 0%, #14113c 48%, #0b0926 100%);
+  box-shadow: var(--shadow-soft);
+}
+
+.book-media > .book-img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 72vh;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.32s ease;
+}
+
+.book-media.is-loaded > .book-img {
+  opacity: 1;
+}
+
+.book-media > .media-loader {
+  border-radius: inherit;
+}
+
+.book-media.is-loaded > .media-loader {
+  opacity: 0;
+  visibility: hidden;
+}
+
+@media (max-width: 640px) {
+  .book-media {
+    border-radius: 18px;
+  }
+
+  .book-media > .book-img {
+    max-height: 68vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media-loader::before,
+  .media-spinner {
+    animation: none;
+  }
+
+  .media-frame > .media-img,
+  .season-banner__img,
+  .s1-hub-card__media img,
+  .s2-exhibit__media img,
+  .s2-empty__media img,
+  .book-media > .book-img {
+    transition: opacity 0.12s linear;
+    transform: none;
+  }
+}

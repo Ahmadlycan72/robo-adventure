@@ -6,7 +6,7 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "0.1.0-s2-trial";
+  const APP_VERSION = "0.2.0";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
   const CONTENT_CACHE = "robo-content-v45";
   const KEYS = {
@@ -139,6 +139,20 @@
 
   function toFa(value = "") {
     return String(value).replace(/[0-9]/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
+  }
+
+  function mediaLoaderHTML() {
+    return `<span class="media-loader" aria-hidden="true"><span class="media-spinner"></span><span class="media-loader__text">در حال بارگذاری تصویر…</span></span>`;
+  }
+
+  function mediaErrorHTML() {
+    return `<span class="media-error" role="status"><span>تصویر بارگذاری نشد. اتصال اینترنت را بررسی کن.</span><span class="media-retry" role="button" tabindex="0" data-media-retry hidden>تلاش دوباره</span></span>`;
+  }
+
+  function mediaPreload(urls, options) {
+    const media = window.RoboMedia;
+    if (!media || typeof media.preloadWhenIdle !== "function") return;
+    try { media.preloadWhenIdle(urls, options || { delay: 120 }); } catch (error) { /* پیش‌بارگذاری اختیاری است */ }
   }
 
   function parseNumber(value) {
@@ -500,47 +514,119 @@
     return false; // access.js هنوز لود نشده؛ رفتار فعلی منتشرشده (قفل خرید غیرفعال) حفظ می‌شود
   }
 
+  /* مرز پیشرفت پله‌پله: قسمت‌های ۱ و ۲ رایگان‌اند؛ با تمام‌شدن قسمت ۲ مسیر
+     قسمت‌های ۳ به بعد به‌ترتیب باز می‌شود. پیشرفت قدیمی مرورگر که با پرش
+     قسمت‌ها ذخیره شده، مسیر را جلو نمی‌برد؛ آن قسمت‌ها فقط با برچسب «مرور»
+     باز می‌مانند تا کاربر بداند چرا باز هستند. */
+  function sequentialFrontier() {
+    const byNumber = {};
+    state.episodes.forEach((episode) => { byNumber[episodeNumber(episode)] = episode; });
+    const second = byNumber[2];
+    if (!second || !hasReachedLastPage(second)) return 0;
+    let frontier = 2;
+    const total = getPlannedTotal();
+    for (let number = 3; number <= total; number += 1) {
+      const episode = byNumber[number];
+      if (episode && hasReachedLastPage(episode)) frontier = number;
+      else break;
+    }
+    return frontier;
+  }
+
   function isSequentiallyUnlocked(episode) {
     const number = episodeNumber(episode);
-    if (number <= 1) return true;
-    const prev = getPrevEpisode(episode) || getEpisode("ep" + String(number - 1).padStart(2, "0"));
-    if (prev) return hasReachedLastPage(prev);
-    const prevId = "ep" + String(number - 1).padStart(2, "0");
-    return state.completed.has(prevId) || state.read.has(prevId);
+    if (number <= 2) return true;
+    const frontier = sequentialFrontier();
+    return number <= frontier + 1;
+  }
+
+  function episodeAccess(episode) {
+    if (!episode) return { locked: true, reason: "sequential", savedProgress: false };
+    const number = episodeNumber(episode);
+    if (state.reviewMode) return { locked: false, reason: "review-mode", savedProgress: false };
+    if (isPurchaseLocked(episode)) return { locked: true, reason: "purchase", savedProgress: false };
+    const done = hasReachedLastPage(episode);
+    if (done) {
+      const inPath = isSequentiallyUnlocked(episode);
+      return { locked: false, reason: inPath ? "done" : "saved-progress", savedProgress: !inPath };
+    }
+    if (!isSequentiallyUnlocked(episode)) return { locked: true, reason: "sequential", savedProgress: false };
+    if (isTimerLocked(episode)) return { locked: true, reason: "timer", savedProgress: false };
+    return { locked: false, reason: number <= 2 ? "free" : "next", savedProgress: false };
   }
 
   function episodeLockReason(episode) {
-    if (!episode) return "sequential";
-    if (state.reviewMode) return null;
-    if (isPurchaseLocked(episode)) return "purchase";
-    if (state.completed.has(episode.id) || state.read.has(episode.id)) return null;
-    if (!isSequentiallyUnlocked(episode)) return "sequential";
-    if (isTimerLocked(episode)) return "timer";
-    return null;
+    const access = episodeAccess(episode);
+    return access.locked ? access.reason : null;
   }
 
   function isEpisodeUnlocked(episode) {
-    return episodeLockReason(episode) === null;
+    return !episodeAccess(episode).locked;
+  }
+
+  function firstEpisodeWithNumber(number) {
+    return state.episodes.find((episode) => episodeNumber(episode) === number) || null;
+  }
+
+  function progressNoticeHTML() {
+    const frontier = sequentialFrontier();
+    const sample = state.episodes.find((episode) => {
+      const number = episodeNumber(episode);
+      return number > 2 && !isPurchaseLocked(episode) && hasReachedLastPage(episode) && !isSequentiallyUnlocked(episode);
+    });
+    if (!sample) return "";
+    const first = firstEpisodeWithNumber(1);
+    let nextNumber;
+    if (frontier >= 2) nextNumber = frontier + 1;
+    else if (first && hasReachedLastPage(first)) nextNumber = 2;
+    else nextNumber = 1;
+    return `
+        <section class="progress-notice" role="note" aria-label="توضیح وضعیت قسمت‌های باز">
+          <strong>قسمتی از پیشرفت قبلی این مرورگر ذخیره مانده است.</strong>
+          <span>قسمت‌هایی که قبلاً خوانده‌ای با برچسب «مرور» باز می‌مانند تا بتوانی دوباره بخوانی. برای ادامهٔ مسیر، از قسمت ${toFa(nextNumber)} به‌ترتیب جلو برو؛ قسمت‌های تازه یکی‌یکی باز می‌شوند.</span>
+        </section>`;
   }
 
   function lockedEpisodeMessage(episode) {
     const number = episodeNumber(episode);
-    if (episodeLockReason(episode) === "purchase") {
+    const access = episodeAccess(episode);
+    if (access.reason === "purchase") {
       return `قسمت‌های ۱ و ۲ رایگان‌اند؛ قسمت ${toFa(number)} با خرید فصل باز می‌شود 🔒`;
     }
-    if (episodeLockReason(episode) === "timer") {
+    if (access.reason === "timer") {
       const timer = activeDailyTimer();
       const remaining = timer ? formatCountdown(timer.unlockAt - Date.now()) : "";
       return `قسمت امروز را تمام کردی؛ قسمت ${toFa(number)} بعد از پایان تایمر روزانه باز می‌شود ⏳${remaining ? " (" + remaining + ")" : ""}`;
+    }
+    const frontier = sequentialFrontier();
+    if (frontier < 2) {
+      const first = firstEpisodeWithNumber(1);
+      if (first && hasReachedLastPage(first)) {
+        return `اول قسمت ۲ را تا صفحهٔ آخر بخوان تا قسمت ${toFa(number)} باز شود 🔒`;
+      }
+      return `اول قسمت‌های ۱ و ۲ را به‌ترتیب تا صفحهٔ آخر بخوان تا قسمت ${toFa(number)} باز شود 🔒`;
+    }
+    if (number > frontier + 2) {
+      return `برای باز شدن قسمت ${toFa(number)}، اول قسمت‌های ${toFa(frontier + 1)} تا ${toFa(number - 1)} را به‌ترتیب تمام کن 🔒`;
     }
     return `اول قسمت ${toFa(Math.max(1, number - 1))} را تا صفحهٔ آخر بخوان تا قسمت ${toFa(number)} باز شود 🔒`;
   }
 
   function lockedEpisodeLabel(episode) {
-    const reason = episodeLockReason(episode);
-    if (reason === "purchase") return { summary: "با خرید فصل باز می‌شود", pill: "قفل خرید", modifier: " ep-card--purchase-locked" };
-    if (reason === "timer") return { summary: "بعد از پایان تایمر روزانه باز می‌شود", pill: "تایمر روزانه", modifier: " ep-card--timer-locked" };
-    return { summary: "اول قسمت قبلی را تمام کن", pill: "قفل است", modifier: "" };
+    const access = episodeAccess(episode);
+    if (access.reason === "purchase") return { summary: "با خرید فصل باز می‌شود", pill: "قفل خرید", modifier: " ep-card--purchase-locked" };
+    if (access.reason === "timer") return { summary: "بعد از پایان تایمر روزانه باز می‌شود", pill: "تایمر روزانه", modifier: " ep-card--timer-locked" };
+    const number = episodeNumber(episode);
+    const frontier = sequentialFrontier();
+    if (frontier >= 2 && number > frontier + 2) {
+      return { summary: `اول قسمت‌های ${toFa(frontier + 1)} تا ${toFa(number - 1)} را به‌ترتیب تمام کن`, pill: "قفل مسیر", modifier: "" };
+    }
+    if (frontier < 2) {
+      const first = firstEpisodeWithNumber(1);
+      const summary = first && hasReachedLastPage(first) ? "اول قسمت ۲ را تمام کن" : "اول قسمت‌های ۱ و ۲ را تمام کن";
+      return { summary, pill: "قفل مسیر", modifier: "" };
+    }
+    return { summary: `اول قسمت ${toFa(number - 1)} را تمام کن`, pill: "قفل مسیر", modifier: "" };
   }
 
   /* ---------- آزمون پایانی فصل اول و نشان جزیره‌ای ---------- */
@@ -548,7 +634,7 @@
     { id: "conqueror", minScore: 9, maxScore: 9, emoji: "🏝️", image: "assets/badges/badge-conqueror.webp", percentLabel: "۱۰۰٪", name: "فاتح جزیره‌های شناور", description: "همهٔ ایستگاه‌های فصل اول را با موفقیت گذراندی و برای شهر سازنده‌ها آماده‌ای." },
     { id: "map-reader", minScore: 7, maxScore: 8, emoji: "🗺️", image: "assets/badges/badge-map-reader.webp", percentLabel: "۷۸ تا ۸۹٪", name: "نقشه‌خوان جزیره‌ها", description: "راه جزیره‌ها را خوب می‌شناسی؛ نکته‌های مرور را ببین تا نشان بعدی را بگیری." },
     { id: "traveler", minScore: 5, maxScore: 6, emoji: "🧭", image: "assets/badges/badge-traveler.webp", percentLabel: "۵۶ تا ۶۷٪", name: "مسافر جزیره‌ها", description: "سفرت در فصل اول خوب پیش رفته است؛ چند ایستگاه را مرور کن و دوباره تلاش کن." },
-    { id: "newcomer", minScore: 0, maxScore: 4, emoji: "🌱", image: "assets/badges/badge-newcomer.webp", percentLabel: "۰ تا ۴۴٪", name: "تازه‌وارد جزیره‌ها", description: "سفر تازه شروع شده است؛ قسمت‌های پیشنهادشده را مرور کن و هر وقت آماده بودی دوباره آزمون بده." },
+    { id: "newcomer", minScore: 0, maxScore: 4, emoji: "🌱", image: "assets/badges/badge-newcomer.webp", percentLabel: "۰ تا ۴۴٪", name: "تازه‌وارد جزیره‌ها", description: "سفر تازه شروع شده است؛ قسمت‌های پیشنهاد‌شده را مرور کن و هر وقت آماده بودی دوباره آزمون بده." },
   ];
 
   function examQuestions(episode) {
@@ -617,7 +703,7 @@
     return !!attempt && attempt.answers.every((answer) => answer !== null);
   }
   /* نشان فقط وقتی ثبت می‌شود که هر ۹ پاسخ با رفتن به صفحهٔ بعد قفل شده باشد؛
-     انتخابِ صفحهٔ ۹ بدون رفتن به صفحهٔ ۱۰ هنوز نهایی نیست. */
+     انتخابِ صفحهٔ ۹ بدون رفتن به صفحهٔ ۱۰ هنوز کامل نشده است. */
   function examFinalized(episode) {
     const attempt = ensureExam(episode);
     return !!attempt && attempt.answers.every((answer, i) => answer !== null && attempt.locked[i]);
@@ -1000,6 +1086,7 @@
           if (startPage >= episode.pages.length) markReachedLastPage(episode);
           state.book = { episodeId: episode.id, page: startPage, finished: false };
           view.innerHTML = renderBookEpisode(episode);
+          preloadBookNeighbors(episode, startPage, false);
         } else {
           state.book = null;
           view.innerHTML = renderEpisode(episode);
@@ -1519,22 +1606,26 @@
   }
 
   function seasonPathHTML(episodes, total) {
-    const next = episodes.find((episode) => !episodeDone(episode)) || null;
+    const next = episodes.find((episode) => !hasReachedLastPage(episode) && isEpisodeUnlocked(episode))
+      || episodes.find((episode) => !hasReachedLastPage(episode)) || null;
     const nodes = Array.from({ length: total }, (_, index) => {
       const number = index + 1;
       const episode = episodes.find((item) => Number(item.number) === number);
       if (!episode) return `<span class="path-node is-locked" aria-label="قسمت ${toFa(number)} هنوز منتشر نشده">${toFa(number)}</span>`;
-      if (episodeDone(episode)) return `<a class="path-node is-done" href="#/episode/${episode.id}" aria-label="قسمت ${toFa(number)} تمام شده" title="قسمت ${toFa(number)}">✓</a>`;
-      if (isEpisodeUnlocked(episode)) return `<a class="path-node${next && next.id === episode.id ? " is-now" : ""}" href="#/episode/${episode.id}" aria-label="قسمت ${toFa(number)} باز است" title="قسمت ${toFa(number)}">${toFa(number)}</a>`;
-      const reason = episodeLockReason(episode);
-      const lockClass = reason === "purchase" ? " is-purchase-locked" : reason === "timer" ? " is-timer-locked" : "";
+      const access = episodeAccess(episode);
+      if (hasReachedLastPage(episode)) {
+        const review = access.savedProgress;
+        return `<a class="path-node is-done${review ? " is-review" : ""}" href="#/episode/${episode.id}" aria-label="قسمت ${toFa(number)} ${review ? "از پیشرفت قبلی؛ باز برای مرور" : "تمام شده؛ باز برای مرور"}" title="قسمت ${toFa(number)}${review ? " · مرور" : ""}">✓</a>`;
+      }
+      if (!access.locked) return `<a class="path-node${next && next.id === episode.id ? " is-now" : ""}${access.reason === "free" ? " is-free" : ""}" href="#/episode/${episode.id}" aria-label="قسمت ${toFa(number)} باز است" title="قسمت ${toFa(number)}">${toFa(number)}</a>`;
+      const lockClass = access.reason === "purchase" ? " is-purchase-locked" : access.reason === "timer" ? " is-timer-locked" : "";
       return `<button type="button" class="path-node is-locked${lockClass}" data-path-locked="${episode.id}" aria-label="قسمت ${toFa(number)} قفل است؛ ${esc(lockedEpisodeMessage(episode))}" title="قسمت ${toFa(number)}">${toFa(number)}</button>`;
     }).join("");
     return `
-        <section class="robo-card" aria-label="مسیر ۲۰ قسمت فصل اول">
+        <section class="robo-card" aria-label="مسیر ${toFa(total)} قسمت فصل اول">
           <h2 class="robo-card__title">🗺️ مسیر ${toFa(total)} قسمت فصل اول</h2>
           <div class="season-path">${nodes}</div>
-          <p class="robo-card__muted">روزی یک قسمت تازه؛ با تمام‌کردن قسمت، تایمر ۲۴ ساعته شروع می‌شود و قسمت بعدی بعد از پایان آن باز می‌شود. قسمت‌های خوانده‌شده همیشه برای بازخوانی آزادند.</p>
+          <p class="robo-card__muted">قسمت‌های ۱ و ۲ رایگان‌اند. بعد از تمام‌کردن هر قسمت، قسمت بعدی با تایمر ۲۴ ساعته باز می‌شود. قسمت‌های خوانده‌شده همیشه برای مرور آزادند.</p>
         </section>`;
   }
 
@@ -1613,7 +1704,7 @@
   }
 
   function appVersionText() {
-    return `نسخهٔ آزمایشی: ${APP_VERSION}`;
+    return `نسخهٔ برنامه: ${toFa(APP_VERSION)}`;
   }
 
   function appVersionHTML() {
@@ -1682,12 +1773,15 @@
   function renderHome() {
     const m = readMission1State();
     const s2status = m.completed ? "مأموریت اول انجام شده؛ برج روشن است" : m.started ? (m.phase === "section" ? `مأموریت اول نیمه‌کاره — بخش ${toFa(m.step)} از ۷` : "مأموریت اول نیمه‌کاره — ادامه بده") : "مأموریت اول: برج چشم‌وگوش شهر";
+    mediaPreload(["assets/s2/season2-banner.webp"], { delay: 750, timeout: 2400 });
     return `
       <div class="page page--home page--season-gate">
         <h1 class="sr-only">ماجراجویی‌های روبو — انتخاب فصل</h1>
         <div class="season-banners">
-          <a class="season-banner season-banner--s1" href="#/season/1" aria-label="فصل اول: جزیره‌های شناور — ورود به خانهٔ فصل اول">
-            <img class="season-banner__img" src="assets/robo-world.webp" alt="فصل اول: جزیره‌های شناور؛ روبو در دنیای جزیره‌های شناور پر از کتاب، هنر، موسیقی و فناوری" width="1600" height="900" fetchpriority="high" />
+          <a class="season-banner season-banner--s1 is-loading" href="#/season/1" data-media-frame aria-label="فصل اول: جزیره‌های شناور — ورود به خانهٔ فصل اول">
+            <img class="season-banner__img" data-media-img src="assets/robo-world.webp" alt="فصل اول: جزیره‌های شناور؛ روبو در دنیای جزیره‌های شناور پر از کتاب، هنر، موسیقی و فناوری" width="1600" height="761" fetchpriority="high" decoding="async" />
+            ${mediaLoaderHTML()}
+            ${mediaErrorHTML()}
             <span class="season-banner__shade" aria-hidden="true"></span>
             <span class="season-banner__body">
               <span class="season-banner__eyebrow">فصل اول</span>
@@ -1697,11 +1791,13 @@
               <span class="season-banner__go">ورود به فصل اول ${ICONS.arrow}</span>
             </span>
           </a>
-          <a class="season-banner season-banner--s2" href="#/season/2" aria-label="فصل دوم: شهر سازنده‌ها — ورود به خانهٔ فصل دوم">
-            <img class="season-banner__img" src="assets/s2/season2-banner.webp" alt="فصل دوم: شهر سازنده‌ها؛ روبو و مَش ربات در شهر ربات‌های متروکه زیر نور برج چشم‌وگوش" width="2048" height="1152" loading="lazy" decoding="async" />
+          <a class="season-banner season-banner--s2 is-loading" href="#/season/2" data-media-frame aria-label="فصل دوم: شهر سازنده‌ها — ورود به خانهٔ فصل دوم">
+            <img class="season-banner__img" data-media-img src="assets/s2/season2-banner.webp" alt="فصل دوم: شهر سازنده‌ها؛ روبو و مَش ربات در شهر ربات‌های متروکه زیر نور برج چشم‌وگوش" width="1600" height="900" loading="lazy" decoding="async" />
+            ${mediaLoaderHTML()}
+            ${mediaErrorHTML()}
             <span class="season-banner__shade" aria-hidden="true"></span>
             <span class="season-banner__body">
-              <span class="season-banner__eyebrow">فصل دوم · آزمایشی</span>
+              <span class="season-banner__eyebrow">فصل دوم</span>
               <strong class="season-banner__title">شهر سازنده‌ها</strong>
               <span class="season-banner__desc">با روبو و مَش ربات به شهر سازنده‌ها برو؛ مأموریت اول «برج چشم‌وگوش شهر» را انجام بده و گذرگاه امن را دوباره روشن کن.</span>
               <span class="season-banner__details"><i>مأموریت اول فعال</i><i>۷ بخش طراحی</i><i>شبیه‌ساز خنثی</i><i>${esc(s2status)}</i></span>
@@ -1713,7 +1809,7 @@
   }
 
   /* ============================================================
-     نسخهٔ آزمایشی دو فصل: خواندن پیشرفت مأموریت، خانهٔ فصل اول و خانهٔ فصل دوم
+     دو فصل: خواندن پیشرفت مأموریت، خانهٔ فصل اول و خانهٔ فصل دوم
      ============================================================ */
   function readMission1State() {
     const empty = {
@@ -1789,7 +1885,7 @@
         <h2 class="s1-hub__title">همهٔ بخش‌های فصل اول</h2>
         <div class="s1-hub__grid">
           ${hubItems.map((item) => {
-            const inner = `<span class="s1-hub-card__media"><img src="${item.img}" alt="${esc(item.alt)}" loading="lazy" decoding="async" /></span>
+            const inner = `<span class="s1-hub-card__media media-frame is-loading" data-media-frame><img data-media-img src="${item.img}" alt="${esc(item.alt)}" loading="lazy" decoding="async" />${mediaLoaderHTML()}</span>
               <span class="s1-hub-card__body"><strong>${esc(item.title)}</strong><span>${esc(item.desc)}</span><em>${esc(item.tag)}</em></span>`;
             return item.action
               ? `<button type="button" class="s1-hub-card s1-hub-card--episodes" ${item.action}>${inner}</button>`
@@ -1892,30 +1988,29 @@
   function s2RoadmapHTML(completedIds) {
     const engine = s2Engine();
     if (!engine) return "";
-    const access = s2Access();
-    const statuses = access ? access.allStatuses() : [];
-    const cards = engine.missions.list().map((mission, index) => {
-      const status = statuses.find((item) => item.missionId === mission.id) || { built: mission.built, unlocked: false, completed: completedIds.indexOf(mission.id) !== -1 };
-      const done = completedIds.indexOf(mission.id) !== -1 || status.completed;
+    const cards = engine.missions.list().map((mission) => {
+      const done = completedIds.indexOf(mission.id) !== -1;
       const built = mission.built === true;
-      const stateClass = !built ? "is-locked" : done ? "is-done" : status.unlocked ? "is-open" : "is-locked";
-      const stateText = !built ? "🔒 در ساخت" : done ? "✓ ساخته شد" : status.unlocked ? "آمادهٔ بازی" : "🔒 قفل";
-      const inner = `<span class="s2-roadmap-card__num">سامانه ${toFa(mission.order)}</span>
+      if (built) {
+        const stateText = done ? "✓ انجام شد" : "آمادهٔ شروع";
+        const inner = `<span class="s2-roadmap-card__num">مأموریت ${toFa(mission.order)}</span>
+          <span class="s2-roadmap-card__icon" aria-hidden="true">${mission.icon}</span>
+          <strong>${esc(mission.title)}</strong>
+          <span class="s2-roadmap-card__state">${stateText}</span>`;
+        return `<a class="s2-roadmap-card ${done ? "is-done" : "is-open"}" href="${esc(mission.href)}" data-s2-roadmap="${esc(mission.id)}" aria-label="مأموریت ${toFa(mission.order)}: ${esc(mission.title)} — ${done ? "انجام شده؛ باز کردن دوباره" : "آمادهٔ شروع"}">${inner}</a>`;
+      }
+      return `<div class="s2-roadmap-card is-upcoming" data-s2-roadmap="${esc(mission.id)}" aria-label="مأموریت ${toFa(mission.order)}: ${esc(mission.title)} — به‌زودی">
+        <span class="s2-roadmap-card__num">مأموریت ${toFa(mission.order)}</span>
         <span class="s2-roadmap-card__icon" aria-hidden="true">${mission.icon}</span>
         <strong>${esc(mission.title)}</strong>
-        <span class="s2-roadmap-card__shape">${esc(mission.shapeLabel)}</span>
-        <span class="s2-roadmap-card__state">${stateText}</span>`;
-      if (built && status.unlocked && mission.href) {
-        return `<a class="s2-roadmap-card ${stateClass}" href="${esc(mission.href)}" data-s2-roadmap="${esc(mission.id)}" aria-label="سامانه ${toFa(mission.order)}: ${esc(mission.title)} — ${done ? "ساخته شده؛ بازکردن دوباره" : "آمادهٔ بازی"}">${inner}</a>`;
-      }
-      return `<div class="s2-roadmap-card ${stateClass}" data-s2-roadmap="${esc(mission.id)}" aria-label="سامانه ${toFa(mission.order)}: ${esc(mission.title)} — ${esc(stateText.replace(/^[✓🔒]\s*/, ""))}">${inner}</div>`;
+        <span class="s2-roadmap-card__state">به‌زودی</span>
+      </div>`;
     }).join("");
-    const builtCount = engine.missions.list().filter((mission) => mission.built).length;
     return `<section class="s2-panel s2-roadmap" id="s2-roadmap" aria-labelledby="s2-roadmap-title">
       <div class="s2-panel__head">
-        <span class="s2-kicker">معماری هفت سامانه</span>
+        <span class="s2-kicker">مأموریت‌های شهر</span>
         <h2 id="s2-roadmap-title">نقشهٔ راه شهر سازنده‌ها</h2>
-        <p class="s2-panel__sub">هر سامانه شکل بازی خودش را دارد، ولی قانون فصل یکی است: تصمیم در میانهٔ راه لو نمی‌رود و نتیجه در پایان با پیامد یا موفقیت دیده می‌شود. اکنون ${toFa(builtCount)} سامانه ساخته شده و بقیه در ساخت‌اند؛ برای مأموریت‌های ۲ تا ۷ محتوای جعلی ساخته نشده است.</p>
+        <p class="s2-panel__sub">مأموریت اول آماده است و مأموریت‌های ۲ تا ۷ یکی‌یکی به شهر اضافه می‌شوند.</p>
       </div>
       <div class="s2-roadmap-grid">${cards}</div>
     </section>`;
@@ -1928,68 +2023,20 @@
     products.forEach((p) => { if (p && p.id) byId[p.id] = p; });
     const fallbackM1 = m && m.completed && m.card && m.card.name ? { id: "m1", name: m.card.name } : null;
     if (fallbackM1 && !byId.m1) byId.m1 = fallbackM1;
-    const cards = engine.missions.list().map((mission) => {
-      const online = completedIds.indexOf(mission.id) !== -1 && !!byId[mission.id];
-      const product = byId[mission.id];
-      return `<article class="s2-exhibit-slot ${online ? "is-online" : "is-pending"}" data-s2-exhibit="${esc(mission.id)}">
+    const mission = engine.missions.get("m1");
+    if (!mission) return "";
+    const online = completedIds.indexOf("m1") !== -1 && !!byId.m1;
+    const product = byId.m1;
+    const slot = `<article class="s2-exhibit-slot ${online ? "is-online" : "is-pending"}" data-s2-exhibit="${esc(mission.id)}">
         <span class="s2-exhibit-slot__icon" aria-hidden="true">${mission.icon}</span>
         <div>
-          <span class="s2-exhibit-slot__num">سامانه ${toFa(mission.order)}</span>
-          <strong>${esc(mission.systemName)}</strong>
-          <span class="s2-exhibit-slot__state">${online ? `✓ در نمایشگاه${product && product.name ? " · " + esc(product.name) : ""}` : "در انتظار ساخت"}</span>
+          <span class="s2-exhibit-slot__num">مأموریت ${toFa(mission.order)}</span>
+          <strong>${esc(mission.title)}</strong>
+          <span class="s2-exhibit-slot__state">${online ? `✓ در نمایشگاه${product && product.name ? " · " + esc(product.name) : ""}` : "هنوز محصولی برای نمایشگاه نساخته‌ای"}</span>
         </div>
       </article>`;
-    }).join("");
-    const onlineCount = engine.missions.list().filter((mission) => completedIds.indexOf(mission.id) !== -1 && !!byId[mission.id]).length;
-    return `<div class="s2-exhibition-progress"><b>${toFa(onlineCount)} از ${toFa(engine.missions.list().length)} سامانه در نمایشگاه</b><span>نمایشگاه پایانی وقتی کامل می‌شود که هر هفت سامانه کنار هم در یک روز کامل شهر کار کنند.</span></div>
-      <div class="s2-exhibit-grid">${cards}</div>`;
-  }
-
-  function s2AccessPanelHTML() {
-    const engine = s2Engine();
-    const access = s2Access();
-    if (!engine || !access) return "";
-    const statuses = access.allStatuses();
-    const pol = access.policy();
-    const sales = access.salesStatus(pol);
-    const timer = access.readDailyTimer();
-    const activeTimer = access.activeDailyTimer();
-    const remaining = activeTimer ? access.formatCountdown(access.timerRemaining()) : "";
-    const chip = (ok, label) => `<span class="s2-gate ${ok ? "is-ok" : "is-blocked"}">${ok ? "✓" : "🔒"} ${esc(label)}</span>`;
-    const rows = statuses.map((status) => {
-      const mission = engine.missions.get(status.missionId);
-      if (!mission) return "";
-      const prevLabel = !status.previousMissionId ? "اولین مأموریت" : status.progressionLocked ? "پیش‌نیاز کامل نشده" : "پیش‌نیاز کامل";
-      return `<li class="s2-gate-row" data-s2-gate="${esc(status.missionId)}">
-        <div class="s2-gate-row__title"><span aria-hidden="true">${mission.icon}</span> <b>${esc(mission.title)}</b> <small>${status.built ? "ساخته‌شده" : "در ساخت"}</small></div>
-        <div class="s2-gate-row__chips">
-          ${chip(status.built, status.built ? "ساخته‌شده" : "در ساخت")}
-          ${chip(!status.progressionLocked, prevLabel)}
-          ${chip(!status.timerLocked, status.timerLocked ? "تایمر روزانه فعال" : "تایمر روزانه باز")}
-          ${chip(!status.purchaseLocked, status.purchaseLocked ? "قفل خرید" : "بدون قفل خرید")}
-          <span class="s2-gate ${status.unlocked ? "is-open" : "is-closed"}">${status.unlocked ? "✓ باز برای بازی" : "🔒 بسته"}</span>
-        </div>
-      </li>`;
-    }).join("");
-    const timerText = timer && activeTimer
-      ? `تایمر روزانهٔ فصل دوم برای مأموریت بعدی: <b data-s2-countdown>${esc(remaining)}</b> — تایمر فصل اول جدا و دست‌نخورده است.`
-      : timer
-        ? "تایمر روزانهٔ فصل دوم به پایان رسیده است."
-        : "تایمر روزانهٔ فصل دوم هنوز شروع نشده است؛ بعد از موفقیت در مأموریت، برای مأموریت بعد تنظیم می‌شود.";
-    return `<details class="s2-access-panel" id="s2-access-panel">
-      <summary>وضعیت قفل‌ها، تایمر و فروش فصل دوم (برای بررسی نسخه آزمایشی)</summary>
-      <div class="s2-access-panel__body">
-        <p class="s2-access-note"><b>فروش:</b> ${esc(sales.message)}</p>
-        <div class="s2-access-policy">
-          <span>قفل پیشرفت: ${pol.progressionEnabled ? "فعال" : "خاموش"}</span>
-          <span>تایمر روزانهٔ فصل دوم: ${pol.dailyTimerEnabled ? "فعال و جدا از تایمر فصل اول" : "خاموش"}</span>
-          <span>قفل خرید: ${sales.active ? "فعال آزمایشی (بدون پرداخت)" : "خاموش"}</span>
-          <span>سقف مأموریت رایگان: ${toFa(pol.freeMissionMax)}</span>
-        </div>
-        <p class="s2-access-timer">${timerText}</p>
-        <ul class="s2-gate-list">${rows}</ul>
-      </div>
-    </details>`;
+    return `<div class="s2-exhibition-progress"><b>${online ? "مأموریت اول در نمایشگاه است" : "نمایشگاه منتظر اولین محصول توست"}</b><span>مأموریت‌های ۲ تا ۷ به‌زودی به شهر و نمایشگاه اضافه می‌شوند.</span></div>
+      <div class="s2-exhibit-grid">${slot}</div>`;
   }
 
   function renderSeason2Home() {
@@ -1998,7 +2045,7 @@
     const completed = !!m.completed || completedIds.indexOf("m1") !== -1;
     const started = !!m.started && !completed;
     const engineRef = s2Engine();
-    const systemCount = engineRef ? engineRef.missions.list().length : 7;
+    const availableMissions = engineRef ? engineRef.missions.list().filter((mission) => mission.built).length : 1;
     const onlineSystemCount = completedIds.length;
     const citySystemsHTML = s2CitySystemsHTML(completedIds);
     const step = Math.min(7, Math.max(1, m.step || 1));
@@ -2019,19 +2066,28 @@
       const cls = n <= doneSections ? "is-done" : started && m.phase === "section" && n === currentStep ? "is-current" : "";
       return `<span class="s2-step ${cls}"></span>`;
     }).join("");
-    const statusEmoji = completed ? "✓" : started ? "…" : "۱";
+    const cityImage = completed ? "assets/s2/consequences/consequence-12.webp" : "assets/s2/season2-home-city-map.webp";
+    const exhibitImage = completed ? "assets/s2/consequences/consequence-12.webp" : "assets/s2/mission1-step7-presentation-maintenance.webp";
+    const missionImage = completed ? "assets/s2/consequences/consequence-12.webp" : "assets/s2/scene-entry.webp";
+    /* عکس اصلی شهر بلافاصله بارگذاری می‌شود؛ عکس‌های پایین صفحه در زمان بیکاری و با احترام به اینترنت کاربر پیش‌بارگذاری می‌شوند. */
+    mediaPreload([
+      missionImage,
+      "assets/s2/mission1-step7-presentation-maintenance.webp",
+    ], { delay: 420, timeout: 1800 });
     return `
       <div class="page page--season2" id="season2-home">
         <div class="section-topbar"><a class="section-back" href="#/">→ خانه</a><h1>خانهٔ فصل دوم</h1></div>
         <div class="s2-head">
-          <p class="eyebrow">فصل دوم · شهر سازنده‌ها · نسخهٔ آزمایشی</p>
+          <p class="eyebrow">فصل دوم · شهر سازنده‌ها</p>
           <h1>شهر سازنده‌ها</h1>
           <p>${completed ? "شهر سازنده‌ها بیدار شده است؛ مه کنار رفته، برج چشم‌وگوش روشن است و شهروندان ربات امن از گذرگاه رد می‌شوند. روبو و مَش ربات کنار هم ایستاده‌اند." : "شهر ربات‌های سازنده در مه فرو رفته و برج چشم‌وگوش خاموش است. روبو روشن و درخشان است و مَش ربات همراه اوست؛ با طراحی، آزمایش و نگهداری برج، گذرگاه شهروندان ربات را امن کن و شهر را دوباره بیدار کن."}</p>
         </div>
 
         <section class="s2-city ${completed ? "is-awake" : "is-dark"}" aria-label="نقشهٔ شهر سازنده‌ها">
-          <div class="s2-city__frame">
-            <img class="s2-city__img" src="assets/s2/${completed ? "consequences/consequence-12.webp" : "season2-home-city-map.webp"}" alt="${completed ? "شهر سازنده‌ها پس از پیروزی: برج چشم‌وگوش روشن، مه کنار رفته، روبو و مَش ربات و شهروندان ربات در حال عبور امن از گذرگاه" : "نقشهٔ شهر سازنده‌ها در آغاز: شهر ربات‌های متروکه در مه و تاریکی، برج چشم‌وگوش خاموش و خیابان‌های خراب؛ روبو روشن و درخشان و مَش ربات کنار او"}" width="2048" height="1152" decoding="async" />
+          <div class="s2-city__frame media-frame is-loading" data-media-frame>
+            <img class="s2-city__img media-img" data-media-img src="${cityImage}" alt="${completed ? "شهر سازنده‌ها پس از پیروزی: برج چشم‌وگوش روشن، مه کنار رفته، روبو و مَش ربات و شهروندان ربات در حال عبور امن از گذرگاه" : "نقشهٔ شهر سازنده‌ها در آغاز: شهر ربات‌های متروکه در مه و تاریکی، برج چشم‌وگوش خاموش و خیابان‌های خراب؛ روبو روشن و درخشان و مَش ربات کنار او"}" width="1600" height="900" fetchpriority="high" decoding="async" />
+            ${mediaLoaderHTML()}
+            ${mediaErrorHTML()}
             ${completed ? "" : `<span class="s2-fog s2-fog--a" aria-hidden="true"></span><span class="s2-fog s2-fog--b" aria-hidden="true"></span><span class="s2-city__robo-glow" aria-hidden="true"></span>`}
             <div class="s2-city__systems" aria-label="سامانه‌های روشن‌شدهٔ شهر">${citySystemsHTML}</div>
             <span class="s2-city__badge ${completed ? "is-awake" : ""}">${completed ? "✦ شهر بیدار و امن" : "☾ شهر خاموش در مه"}</span>
@@ -2039,7 +2095,7 @@
           <div class="s2-city__plate">
             <strong>${completed ? "برج چشم‌وگوش روشن شد؛ شهر زنده و امن است." : "برج چشم‌وگوش خاموش است؛ شهر در مه و تاریکی منتظر توست."}</strong>
             <span>${completed ? "چراغ‌ها روشن‌اند، مه کنار رفته و شهروندان ربات امن از گذرگاه رد می‌شوند." : "روبو همچنان روشن و درخشان است؛ با مَش ربات همراه شو و مأموریت اول را شروع کن."}</span>
-            <span class="s2-city__systems-count" data-s2-city-progress><b>${toFa(onlineSystemCount)} از ${toFa(systemCount)}</b> سامانه در شهر روشن است؛ هر مأموریت یک نشان تازه روی نقشه می‌گذارد.</span>
+            <span class="s2-city__systems-count" data-s2-city-progress><b>${toFa(onlineSystemCount)} از ${toFa(availableMissions)}</b> مأموریت آماده انجام شده است؛ مأموریت‌های بعدی به‌زودی اضافه می‌شوند.</span>
           </div>
         </section>
 
@@ -2049,12 +2105,14 @@
             <h2 id="s2-missions-title">مأموریت‌ها</h2>
           </div>
           <article class="s2-mission-card ${completed ? "is-done" : started ? "is-progress" : ""}">
-            <div class="s2-mission-card__media">
-              <img src="assets/s2/${completed ? "consequences/consequence-12.webp" : "scene-entry.webp"}" alt="${completed ? "برج چشم‌وگوش روشن و گذرگاه امن شهر با شهروندان ربات" : "ورود روبو و مَش ربات به شهر ربات‌های متروکه در مه و برج خاموش"}" loading="lazy" decoding="async" />
+            <div class="s2-mission-card__media media-frame is-loading" data-media-frame>
+              <img class="media-img" data-media-img src="${missionImage}" alt="${completed ? "برج چشم‌وگوش روشن و گذرگاه امن شهر با شهروندان ربات" : "ورود روبو و مَش ربات به شهر ربات‌های متروکه در مه و برج خاموش"}" width="1600" height="900" loading="lazy" decoding="async" />
+              ${mediaLoaderHTML()}
+              ${mediaErrorHTML()}
               <span class="s2-status-pill s2-status-pill--${completed ? "done" : started ? "progress" : "new"}">${esc(missionStateText)}</span>
             </div>
             <div class="s2-mission-card__body">
-              <span class="s2-mission-num">مأموریت ۱ از ۱ مأموریت منتشرشده</span>
+              <span class="s2-mission-num">مأموریت ۱ از ۱ مأموریت آماده</span>
               <h3>برج چشم‌وگوش شهر</h3>
               <p>با بودجه و انرژی محدود، سنسورها، قانون تصمیم، جای نصب، حریم خصوصی و آزمایش برج را طراحی کن؛ شبیه‌ساز خنثی رویدادها را نشان می‌دهد و نتیجه را در مرحلهٔ آخر می‌بینی. روبو و مَش ربات همراهت هستند.</p>
               <div class="s2-steps" role="img" aria-label="پیشرفت هفت بخش مأموریت: ${toFa(doneSections)} از ۷">${segments}</div>
@@ -2075,7 +2133,11 @@
             <h2 id="s2-exhibition-title">نمایشگاه شهر سازنده‌ها</h2>
           </div>
           <div class="s2-exhibit">
-            <img src="assets/s2/${completed ? "consequences/consequence-12.webp" : "mission1-step7-presentation-maintenance.webp"}" alt="${completed ? "نمایشگاه پایانی شهر سازنده‌ها؛ برج روشن، روبو و مَش ربات و شهروندان ربات در شهر بیدار" : "نمایشگاه پایانی شهر سازنده‌ها؛ روبو و مَش ربات و شهروندان ربات در شهر روشن کنار برج و گذرگاه امن"}" loading="lazy" decoding="async" />
+            <span class="s2-exhibit__media media-frame is-loading" data-media-frame>
+              <img class="media-img" data-media-img src="${exhibitImage}" alt="${completed ? "نمایشگاه پایانی شهر سازنده‌ها؛ برج روشن، روبو و مَش ربات و شهروندان ربات در شهر بیدار" : "نمایشگاه پایانی شهر سازنده‌ها؛ روبو و مَش ربات و شهروندان ربات در شهر روشن کنار برج و گذرگاه امن"}" width="1600" height="900" loading="lazy" decoding="async" />
+              ${mediaLoaderHTML()}
+              ${mediaErrorHTML()}
+            </span>
             <div class="s2-exhibit__body">
               <span class="s2-pill ${completed ? "is-on" : ""}">${completed ? "نمایشگاه باز شد" : "در انتظار اولین محصول"}</span>
               <h3>${completed ? "محصول تو در نمایشگاه شهر نشسته است" : "هنوز محصولی برای نمایشگاه نساخته‌ای"}</h3>
@@ -2094,7 +2156,7 @@
           ${productCount ? `
             <ul class="s2-product-list">
               ${products.map((p) => `<li class="s2-product">
-                <img src="assets/s2/${completed ? "consequences/consequence-12.webp" : "mission1-step4-prototype.webp"}" alt="${completed ? "محصول کارگاه فصل دوم؛ برج چشم‌وگوش روشن در شهر بیدار" : "کارگاه فصل دوم؛ روبو و مَش ربات در حال ساخت نمونهٔ اول"}" loading="lazy" decoding="async" />
+                <img src="assets/s2/${completed ? "consequences/consequence-12.webp" : "mission1-step4-prototype.webp"}" alt="${completed ? "محصول کارگاه فصل دوم؛ برج چشم‌وگوش روشن در شهر بیدار" : "کارگاه فصل دوم؛ روبو و مَش ربات در حال ساخت نمونهٔ اول"}" width="1600" height="900" loading="lazy" decoding="async" />
                 <div>
                   <strong>${esc(p.name || "برج چشم‌وگوش شهر")}</strong>
                   <span>${esc(p.mission || "مأموریت اول: برج چشم‌وگوش شهر")}</span>
@@ -2105,7 +2167,11 @@
               </li>`).join("")}
             </ul>` : `
             <div class="s2-empty">
-              <img src="assets/s2/mission1-step4-prototype.webp" alt="کارگاه فصل دوم؛ روبو و مَش ربات در حال ساخت نمونهٔ اول روی میز کار" loading="lazy" decoding="async" />
+              <span class="s2-empty__media media-frame is-loading" data-media-frame>
+                <img class="media-img" data-media-img src="assets/s2/mission1-step4-prototype.webp" alt="کارگاه فصل دوم؛ روبو و مَش ربات در حال ساخت نمونهٔ اول روی میز کار" width="1600" height="900" loading="lazy" decoding="async" />
+                ${mediaLoaderHTML()}
+                ${mediaErrorHTML()}
+              </span>
               <div><strong>کارگاه هنوز محصولی ندارد</strong><p>محصول‌هایی که در مأموریت‌های فصل دوم می‌سازی و ذخیره می‌کنی، همین‌جا نگه‌داری می‌شوند. اولین محصول با کامل‌کردن مأموریت اول ساخته می‌شود.</p></div>
             </div>`}
         </section>
@@ -2118,7 +2184,7 @@
           </div>
           <div class="s2-badge-grid">
             ${badges.map((b) => `<article class="s2-badge ${b.earned ? "is-earned" : "is-locked"}">
-              <span class="s2-medal"><img src="${b.img}" alt="${esc(b.alt)}" loading="lazy" decoding="async" /></span>
+              <span class="s2-medal"><img src="${b.img}" alt="${esc(b.alt)}" width="1600" height="900" loading="lazy" decoding="async" /></span>
               <h3>${esc(b.name)}</h3>
               <p>${esc(b.desc)}</p>
               <span class="s2-badge-state">${b.earned ? "✓ " : "🔒 "}${esc(b.state)}</span>
@@ -2138,21 +2204,19 @@
           </div>
           <div class="s2-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}" aria-label="پیشرفت مأموریت اول فصل دوم"><i style="width:${percent}%"></i></div>
           <p class="s2-progress-line"><span>وضعیت مأموریت اول: <b>${esc(missionStateText)}</b></span><span><b>${toFa(percent)}٪</b></span></p>
-          <p class="s2-note">مأموریت‌های بعدی فصل دوم هنوز منتشر نشده‌اند؛ پیشرفت این صفحه فقط از کار واقعی خودت در مأموریت‌های موجود ساخته می‌شود.</p>
+          <p class="s2-note">مأموریت‌های بعدی فصل دوم به‌زودی اضافه می‌شوند؛ پیشرفت این صفحه فقط از کار واقعی خودت در مأموریت‌های موجود ساخته می‌شود.</p>
         </section>
 
-        ${s2AccessPanelHTML()}
-
-        <p class="s2-trial-note">نسخهٔ آزمایشی جدا از اپ اصلی · پیشرفت، نشان‌ها و تایمر فصل اول در این نسخه دست‌نخورده می‌مانند · فروش فصل دوم فعال نیست و نیازمند بررسی سمت سرور است.</p>
+        <p class="s2-trial-note">فصل دوم تازه شروع شده است؛ مأموریت‌های بعدی یکی‌یکی به شهر اضافه می‌شوند.</p>
       </div>`;
   }
 
   function epCardHTML(episode) {
     const isRead = state.read.has(episode.id);
-    const locked = !isEpisodeUnlocked(episode);
-    const lockLabel = lockedEpisodeLabel(episode);
+    const access = episodeAccess(episode);
     const cover = episodeImages(episode)[0] || "";
-    if (locked) {
+    if (access.locked) {
+      const lockLabel = lockedEpisodeLabel(episode);
       return `
       <div class="ep-card ep-card--locked${lockLabel.modifier}" aria-label="قسمت ${toFa(episode.number)} قفل است؛ ${esc(lockedEpisodeMessage(episode))}">
         <span class="ep-card__cover">
@@ -2167,19 +2231,21 @@
         </span>
       </div>`;
     }
+    const review = access.reason === "saved-progress";
+    const badge = review ? "مرور از پیشرفت قبلی" : access.reason === "free" ? "رایگان" : access.reason === "next" ? "قسمت بعدی" : isRead ? "خوانده‌شده" : "آمادهٔ مرور";
     return `
-      <a class="ep-card" href="#/episode/${episode.id}">
+      <a class="ep-card${review ? " is-review" : ""}" href="#/episode/${episode.id}">
         <span class="ep-card__cover">
           ${cover ? `<img class="ep-card__img" src="${esc(cover)}" alt="${esc(episode.imageAlt || episode.title)}" loading="lazy" decoding="async" />` : ""}
           <span class="ep-card__num">قسمت ${toFa(episode.number)}</span>
-          ${isRead ? `<span class="ep-card__read" title="خوانده‌شده">${ICONS.check}</span>` : ""}
+          ${isRead || access.reason === "done" ? `<span class="ep-card__read" title="خوانده‌شده">${ICONS.check}</span>` : ""}
         </span>
         <span class="ep-card__body">
           <strong class="ep-card__title">${esc(episode.title)}</strong>
           ${episode.summary ? `<span class="ep-card__summary">${esc(episode.summary)}</span>` : ""}
           <span class="ep-card__meta">
             <span>${ICONS.clock} ${toFa(episode.minutes || 4)} دقیقه</span>
-            <span>${isRead ? "خوانده‌شده" : "بخوان"}</span>
+            <span>${badge}</span>
           </span>
         </span>
       </a>`;
@@ -2231,7 +2297,7 @@
           <div>
             <p class="eyebrow">${ICONS.book} فصل ۱ از ماجراجویی‌های روبو</p>
             <h1>فصل اول: جزیره‌های شناور</h1>
-            <p>هر ۲۰ قسمت فصل اول منتشر شده و اینجاست؛ روزی یک قسمت تازه بخوان: با تمام‌کردن قسمت، تایمر ۲۴ ساعته شروع می‌شود و قسمت بعدی بعد از پایان آن باز می‌شود. قسمت‌های خوانده‌شده برای بازخوانی آزادند.</p>
+            <p>هر ۲۰ قسمت فصل اول اینجاست. قسمت‌های ۱ و ۲ رایگان‌اند؛ بعد از تمام‌کردن هر قسمت، تایمر ۲۴ ساعته شروع می‌شود و قسمت بعدی پس از پایان آن باز می‌شود. قسمت‌های خوانده‌شده همیشه برای مرور آزادند.</p>
           </div>
           <div class="mini-progress" aria-label="پیشرفت مطالعه">
             <div class="mini-progress__row"><span>${toFa(readCount)} از ${toFa(total)} قسمت</span><span>${toFa(percent)}٪</span></div>
@@ -2239,6 +2305,7 @@
           </div>
         </div>
         ${dailyTimerHTML()}
+        ${progressNoticeHTML()}
         ${hubHTML}
         <div class="episodes-anchor" id="episodes-anchor">
           <h2 class="episodes-list-title">۲۰ قسمت فصل اول</h2>
@@ -2265,11 +2332,14 @@
   function epRowHTML(episode) {
     const isRead = state.read.has(episode.id);
     const isOffline = state.offline.has(episode.id);
+    const access = episodeAccess(episode);
     const cover = episodeImages(episode)[0] || "";
-    if (!isEpisodeUnlocked(episode)) {
+    if (access.locked) {
       const lockLabel = lockedEpisodeLabel(episode);
+      const modifier = lockLabel.modifier.replace("ep-card", "ep-row");
+      const reasonText = lockedEpisodeMessage(episode).replace(/\s*🔒$/, "");
       return `
-      <div class="ep-row ep-row--locked${lockLabel.modifier.replace("ep-card", "ep-row")}" aria-label="قسمت ${toFa(episode.number)} قفل است؛ ${esc(lockedEpisodeMessage(episode))}">
+      <div class="ep-row ep-row--locked${modifier}" role="group" aria-label="قسمت ${toFa(episode.number)} قفل است؛ ${esc(reasonText)}">
         <span class="ep-row__thumb">
           ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" decoding="async" />` : ""}
           <span class="ep-row__num">${toFa(episode.number)}</span>
@@ -2286,8 +2356,20 @@
         <span class="ep-row__arrow ep-row__arrow--locked" aria-hidden="true">${ICONS.lock}</span>
       </div>`;
     }
+    const review = access.reason === "saved-progress";
+    const isDone = access.reason === "done" || review;
+    const newPill = review
+      ? `<span class="status-pill status-pill--review">${ICONS.check} مرور از پیشرفت قبلی</span>`
+      : access.reason === "free"
+        ? `<span class="status-pill status-pill--new">رایگان · آمادهٔ خواندن</span>`
+        : access.reason === "next"
+          ? `<span class="status-pill status-pill--new">${ICONS.spark} قسمت بعدی</span>`
+          : isRead || isDone
+            ? `<span class="status-pill status-pill--read">${ICONS.check} خوانده‌ای</span>`
+            : `<span class="status-pill status-pill--new">قسمت ${toFa(episode.number)}</span>`;
+    const secondaryPill = (review && isRead) ? `<span class="status-pill status-pill--read">${ICONS.check} خوانده‌ای</span>` : "";
     return `
-      <a class="ep-row ${isRead ? "is-read" : ""}" href="#/episode/${episode.id}">
+      <a class="ep-row${isRead ? " is-read" : ""}${review ? " is-review" : ""}" href="#/episode/${episode.id}"${review ? ` aria-label="قسمت ${toFa(episode.number)}؛ از پیشرفت قبلی ذخیره‌شده باز است و برای مرور در دسترس است"` : ""}>
         <span class="ep-row__thumb">
           ${cover ? `<img src="${esc(cover)}" alt="" loading="lazy" decoding="async" />` : ""}
           <span class="ep-row__num">${toFa(episode.number)}</span>
@@ -2297,7 +2379,8 @@
           ${episode.summary ? `<span class="ep-row__summary">${esc(episode.summary)}</span>` : ""}
           <span class="ep-row__meta">
             <span class="status-pill">${ICONS.clock} ${toFa(episode.minutes || 4)} دقیقه</span>
-            ${isRead ? `<span class="status-pill status-pill--read">${ICONS.check} خوانده‌ای</span>` : `<span class="status-pill status-pill--new">قسمت ${toFa(episode.number)}</span>`}
+            ${newPill}
+            ${secondaryPill}
             ${isOffline ? `<span class="status-pill status-pill--offline">${ICONS.download} ذخیره برای آفلاین</span>` : ""}
           </span>
         </span>
@@ -2403,7 +2486,22 @@
       </div>`;
   }
 
-  function episodeIntroHTML(episode) { const cm = episode.challengeMinutes || {}; const times = [episode.readingTimeLabel || (episode.readingMinutes ? `خواندن: حدود ${toFa(episode.readingMinutes)} دقیقه` : ""), cm.level1 ? `چالش سطح ۱: ${toFa(cm.level1)}${String(cm.level1).includes("دقیقه") ? "" : " دقیقه"}` : "", cm.level2 ? `چالش سطح ۲: ${toFa(cm.level2)}${String(cm.level2).includes("دقیقه") ? "" : " دقیقه"}` : ""].filter(Boolean); return `${episode.recap ? `<section class="book-extra book-extra--recap"><h3>یادآوری</h3><p>${esc(episode.recap)}</p></section>` : ""}${episode.examRule ? `<section class="book-extra book-extra--exam-rule"><h3>🧭 قانون آزمون</h3><p>${esc(episode.examRule)}</p></section>` : ""}${times.length ? `<p class="book-times">${times.map((t) => esc(t)).join(" • ")}</p>` : ""}`; } function learningSectionsHTML(episode) { const check = episode.comprehensionCheck || {}; const section = (title, body) => body ? `<section class="book-extra book-extra--learning"><h3>${title}</h3>${body}</section>` : ""; return [section("هدف یادگیری", episode.learningGoal ? `<p>${esc(episode.learningGoal)}</p>` : ""), section("سنجش فهم", check.question ? `<p>${esc(check.question)}</p>${check.answer ? `<details class="learning-answer"><summary>نمایش پاسخ</summary><p>${esc(check.answer)}</p></details>` : ""}` : ""), section("معیار موفقیت", episode.successCriteria ? `<p>${esc(episode.successCriteria)}</p>` : ""), section("عمیق‌تر ببین", episode.deeperLook ? `<p>${esc(episode.deeperLook)}</p>` : ""), section("نکته برای والدین", episode.parentNote ? `<p>${esc(episode.parentNote)}</p>` : "")].join(""); }  function bookPageHTML(episode, pageNum, finished) {
+  function episodeIntroHTML(episode) { const cm = episode.challengeMinutes || {}; const times = [episode.readingTimeLabel || (episode.readingMinutes ? `خواندن: حدود ${toFa(episode.readingMinutes)} دقیقه` : ""), cm.level1 ? `چالش سطح ۱: ${toFa(cm.level1)}${String(cm.level1).includes("دقیقه") ? "" : " دقیقه"}` : "", cm.level2 ? `چالش سطح ۲: ${toFa(cm.level2)}${String(cm.level2).includes("دقیقه") ? "" : " دقیقه"}` : ""].filter(Boolean); return `${episode.recap ? `<section class="book-extra book-extra--recap"><h3>یادآوری</h3><p>${esc(episode.recap)}</p></section>` : ""}${episode.examRule ? `<section class="book-extra book-extra--exam-rule"><h3>🧭 قانون آزمون</h3><p>${esc(episode.examRule)}</p></section>` : ""}${times.length ? `<p class="book-times">${times.map((t) => esc(t)).join(" • ")}</p>` : ""}`; } function learningSectionsHTML(episode) { const check = episode.comprehensionCheck || {}; const section = (title, body) => body ? `<section class="book-extra book-extra--learning"><h3>${title}</h3>${body}</section>` : ""; return [section("هدف یادگیری", episode.learningGoal ? `<p>${esc(episode.learningGoal)}</p>` : ""), section("سنجش فهم", check.question ? `<p>${esc(check.question)}</p>${check.answer ? `<details class="learning-answer"><summary>نمایش پاسخ</summary><p>${esc(check.answer)}</p></details>` : ""}` : ""), section("معیار موفقیت", episode.successCriteria ? `<p>${esc(episode.successCriteria)}</p>` : ""), section("عمیق‌تر ببین", episode.deeperLook ? `<p>${esc(episode.deeperLook)}</p>` : ""), section("نکته برای والدین", episode.parentNote ? `<p>${esc(episode.parentNote)}</p>` : "")].join(""); }  function preloadBookNeighbors(episode, pageNum, finished) {
+    if (!episode || finished) return;
+    const pages = episode.pages || [];
+    const urls = [];
+    const index = pages.findIndex((item) => Number(item.page) === Number(pageNum));
+    const next = pages[index + 1];
+    if (next && next.image) urls.push(next.image);
+    if (index >= 0 && index >= pages.length - 2) {
+      const nextEpisode = getNextEpisode(episode);
+      const first = nextEpisode && nextEpisode.pages && nextEpisode.pages[0];
+      if (first && first.image) urls.push(first.image);
+    }
+    mediaPreload(urls, { delay: 100 });
+  }
+
+  function bookPageHTML(episode, pageNum, finished) {
     const pages = episode.pages || [];
     const total = pages.length;
     const isRead = state.read.has(episode.id);
@@ -2468,7 +2566,11 @@
           <div class="progress-bar" role="progressbar" aria-valuemin="1" aria-valuemax="${total}" aria-valuenow="${current}" aria-label="پیشرفت کتاب"><i style="width:${percent}%"></i></div>
         </div>
         <figure class="book-figure">
-          <img class="book-img" src="${esc(page.image)}" alt="${esc(page.altText || page.title || "")}" decoding="async" />
+          <span class="book-media media-frame is-loading" data-media-frame>
+            <img class="book-img media-img" data-media-img src="${esc(page.image)}" alt="${esc(page.altText || page.title || "")}" width="${Number(page.imageWidth) || 759}" height="${Number(page.imageHeight) || 1088}" decoding="async" />
+            ${mediaLoaderHTML()}
+            ${mediaErrorHTML()}
+          </span>
         </figure>
         <div class="book-copy">
           <h2 class="book-page-title">${esc(page.title)}</h2>
@@ -2494,6 +2596,7 @@
     if (!host || !state.book) return;
     const keepFocus = captureFocusSelector(document.activeElement);
     host.innerHTML = bookPageHTML(episode, state.book.page, state.book.finished);
+    preloadBookNeighbors(episode, state.book.page, state.book.finished);
     const header = document.querySelector(".book-head");
     if (header && state.read.has(episode.id) && !header.querySelector(".book-head__read")) {
       header.insertAdjacentHTML(

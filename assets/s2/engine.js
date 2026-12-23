@@ -11,7 +11,7 @@
   const KEYS = {
     products: "robo:s2:products:v1",
     progress: "robo:s2:progress:v1",
-    mediaCache: "robo-trial-media-v5",
+    mediaCache: "robo-trial-media-v6",
   };
 
   /* هفت سامانهٔ فصل دوم: فقط مأموریت ۱ ساخته شده است؛ بقیه قفل «در ساخت»اند و محتوای جعلی ندارند. */
@@ -27,7 +27,7 @@
       id: "m2", order: 2, built: false, href: "",
       title: "ایستگاه ربات‌های پیک", shortTitle: "ایستگاه پیک",
       systemName: "ایستگاه ربات‌های پیک", icon: "📦",
-      shape: "route-rules", shapeLabel: "چیدن مسیر و قانون حرکت و دیدن گیرکردن یا رسیدن در پایان",
+      shape: "route-rules", shapeLabel: "چیدن مسیر و قانون حرکت و دیدن گیر‌کردن یا رسیدن در پایان",
       city: { x: 60, y: 48 },
     },
     {
@@ -83,6 +83,8 @@
     String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   const fa = (value = "") => String(value).replace(/[0-9]/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
   const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+  const MEDIA_LOADER = '<span class="media-loader" aria-hidden="true"><span class="media-spinner"></span><span class="media-loader__text">در حال بارگذاری تصویر…</span></span>';
+  const MEDIA_ERROR = '<span class="media-error" role="status"><span>تصویر بارگذاری نشد. اتصال اینترنت را بررسی کن.</span><button type="button" class="media-retry" data-media-retry hidden>تلاش دوباره</button></span>';
 
   function readJSON(key, fallback) {
     try {
@@ -159,7 +161,7 @@
     const known = SYSTEM_DEFS.find((item) => item.id === definition.id);
     if (!known) throw new Error("unknown season 2 mission: " + definition.id);
     if (definition.id !== "m1" && definition.built !== true) {
-      /* مأموریت‌های ۲ تا ۷ فقط وقتی محتوای واقعی و تأییدشده دارند ثبت می‌شوند. */
+      /* مأموریت‌های ۲ تا ۷ فقط وقتی محتوای واقعی و تأیید‌شده دارند ثبت می‌شوند. */
       throw new Error("mission content for 2..7 is not part of this package");
     }
     registry[definition.id] = Object.assign({}, registry[definition.id] || {}, definition, {
@@ -372,8 +374,10 @@
       return `<section class="screen screen--section-success" aria-labelledby="outcomeTitle">
         <p class="eyebrow">مرحلهٔ آخر · موفقیت‌های بخش‌ها · موفقیت ${fa(step.index + 1)} از ${fa(totalSuccess)}</p>
         <h2 id="outcomeTitle" data-autofocus>${esc(meta.title || "")}</h2>
-        <figure class="outcome-figure outcome-figure--success">
-          <img src="${esc(meta.img || "")}" alt="${esc(meta.alt || "")}" width="2048" height="1152" loading="lazy" decoding="async" />
+        <figure class="outcome-figure outcome-figure--success media-frame is-loading" data-media-frame>
+          <img class="media-img" data-media-img src="${esc(meta.img || "")}" alt="${esc(meta.alt || "")}" width="1600" height="900" loading="lazy" decoding="async" />
+          ${MEDIA_LOADER}
+          ${MEDIA_ERROR}
         </figure>
         <p class="lead lead--sm">${esc(meta.note || "")}</p>
         <div class="success-box">
@@ -400,8 +404,10 @@
       return `<section class="screen screen--outcome" aria-labelledby="outcomeTitle">
         <p class="eyebrow">مرحلهٔ آخر · شهر چه شد؟ · پیامد ${fa(step.index + 1)} از ${fa(groups.length)}</p>
         <h2 id="outcomeTitle" data-autofocus>${esc(meta.title || "")}</h2>
-        <figure class="outcome-figure">
-          <img src="${esc(meta.img || "")}" alt="${esc(meta.alt || "")}" width="2048" height="1152" loading="lazy" decoding="async" />
+        <figure class="outcome-figure media-frame is-loading" data-media-frame>
+          <img class="media-img" data-media-img src="${esc(meta.img || "")}" alt="${esc(meta.alt || "")}" width="1600" height="900" loading="lazy" decoding="async" />
+          ${MEDIA_LOADER}
+          ${MEDIA_ERROR}
         </figure>
         <div class="mistake-box">
           <h3>${(group.mistakes || []).length > 1 ? "این پیامد از این انتخاب‌ها آمد:" : "چرا این پیامد پیش آمد؟"}</h3>
@@ -412,7 +418,7 @@
           <div>
             <b>مَش ربات می‌پرسد</b>
             <p class="mash-question">«${esc(meta.question || "")}»</p>
-            <span class="mash-question__hint">این سؤال جواب آماده نمی‌دهد؛ فقط برای فکرکردن است.</span>
+            <span class="mash-question__hint">این سؤال جواب آماده نمی‌دهد؛ فقط برای فکر‌کردن است.</span>
           </div>
         </div>
         <div class="final-actions">

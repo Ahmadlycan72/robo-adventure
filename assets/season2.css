@@ -139,9 +139,9 @@
   box-shadow: 0 30px 64px -36px rgba(0, 0, 0, .96);
 }
 .s2-city.is-awake { border-color: rgba(255, 209, 92, .55); box-shadow: 0 30px 64px -32px rgba(0, 0, 0, .96), 0 0 64px -36px rgba(255, 180, 92, .8); }
-.s2-city__frame { position: relative; overflow: hidden; isolation: isolate; background: #0d1638; }
+.s2-city__frame { position: relative; overflow: hidden; isolation: isolate; background: #0d1638; aspect-ratio: 16 / 9; }
 .s2-city__img {
-  width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 50%; display: block;
+  width: 100%; height: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 50%; display: block;
 }
 .s2-city.is-dark .s2-city__img { filter: brightness(.95) contrast(1.04) saturate(1.05); }
 .s2-city.is-awake .s2-city__img { filter: saturate(1.06) brightness(1.03); }
@@ -163,7 +163,7 @@
   background: linear-gradient(180deg, rgba(5, 4, 22, .12) 0%, transparent 22%, transparent 74%, rgba(5, 4, 22, .28) 100%);
 }
 .s2-city__badge {
-  position: absolute; top: 11px; right: 11px; z-index: 5;
+  position: absolute; top: 11px; right: 11px; z-index: 7;
   font-size: .74rem; font-weight: 900; color: #e9e5ff;
   background: rgba(8, 10, 36, .8); border: 1px solid rgba(174, 239, 255, .32);
   border-radius: 999px; padding: 4px 11px; backdrop-filter: blur(8px);
@@ -203,10 +203,11 @@
   box-shadow: 0 20px 42px -28px rgba(0, 0, 0, .95);
 }
 .s2-mission-card.is-done { border-color: rgba(255, 209, 92, .5); }
-.s2-mission-card__media { position: relative; }
-.s2-mission-card__media img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+.s2-mission-card__media { position: relative; aspect-ratio: 16 / 9; }
+.s2-mission-card__media > .media-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.s2-mission-card__media > .s2-status-pill { z-index: 7; }
 .s2-mission-card__media::after {
-  content: ""; position: absolute; inset: auto 0 0 0; height: 42%; pointer-events: none;
+  content: ""; position: absolute; inset: auto 0 0 0; height: 42%; z-index: 2; pointer-events: none;
   background: linear-gradient(180deg, transparent, rgba(8, 8, 32, .82));
 }
 .s2-status-pill {
@@ -234,7 +235,7 @@
 
 /* نمایشگاه پایانی */
 .s2-exhibit { display: flex; flex-direction: column; gap: 11px; }
-.s2-exhibit > img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 19px; border: 1px solid rgba(255, 209, 92, .25); display: block; }
+.s2-exhibit > .s2-exhibit__media { width: 100%; aspect-ratio: 16 / 9; display: block; }
 .s2-exhibit__body { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
 .s2-exhibit__body h3 { margin: 0; font-size: 1rem; line-height: 1.65; }
 .s2-exhibit__body p { margin: 0; font-size: .84rem; line-height: 1.9; color: var(--muted); }
@@ -261,7 +262,7 @@
   display: flex; flex-direction: column; gap: 10px; padding: 11px; border-radius: 19px;
   background: rgba(8, 16, 44, .55); border: 1px solid rgba(174, 239, 255, .16);
 }
-.s2-empty img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 15px; display: block; }
+.s2-empty__media { width: 100%; aspect-ratio: 16 / 9; flex: none; }
 .s2-empty strong { font-size: .92rem; }
 .s2-empty p { margin: 3px 0 0; font-size: .8rem; line-height: 1.9; color: var(--muted); }
 
@@ -303,13 +304,12 @@
 @media (min-width: 760px) {
   .s2-panel { padding: 22px 22px 22px; }
   .s2-mission-card { display: grid; grid-template-columns: 1.05fr .95fr; align-items: stretch; }
-  .s2-mission-card__media { height: 100%; }
-  .s2-mission-card__media img { height: 100%; aspect-ratio: auto; min-height: 260px; }
+  .s2-mission-card__media { height: 100%; aspect-ratio: auto; min-height: 260px; }
   .s2-mission-card__body { padding: 18px; justify-content: center; }
   .s2-exhibit { flex-direction: row; align-items: center; }
-  .s2-exhibit > img { width: 46%; flex: none; }
+  .s2-exhibit > .s2-exhibit__media { width: 46%; flex: none; }
   .s2-empty { flex-direction: row; align-items: center; }
-  .s2-empty img { width: 42%; flex: none; }
+  .s2-empty__media { width: 42%; flex: none; }
   .s2-badge-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .s2-badge { grid-template-columns: 1fr; grid-template-areas: "medal" "title" "desc" "state"; justify-items: center; text-align: center; gap: 4px; }
   .s2-medal { width: 88px; height: 88px; }

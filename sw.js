@@ -4,26 +4,28 @@
    فقط هنگام نیاز و به‌صورت کنترل‌شده در کش رسانه بارگذاری می‌شوند.
    ============================================================ */
 
-const SHELL_CACHE = "robo-trial-shell-v5";
-const CONTENT_CACHE = "robo-trial-content-v5";
-const MEDIA_CACHE = "robo-trial-media-v5";
+const SHELL_CACHE = "robo-trial-shell-v6";
+const CONTENT_CACHE = "robo-trial-content-v6";
+const MEDIA_CACHE = "robo-trial-media-v6";
 
 const SHELL = [
   "./",
   "./index.html",
   "./mission1.html",
-  "./assets/styles.css?v=26",
-  "./assets/theme-cinematic.css?v=2",
-  "./assets/season2.css?v=1",
-  "./assets/s2/home.css?v=1",
+  "./assets/styles.css?v=27",
+  "./assets/theme-cinematic.css?v=3",
+  "./assets/season2.css?v=2",
+  "./assets/s2/home.css?v=2",
   "./assets/s2/engine.css?v=1",
-  "./assets/s2/engine.js?v=1",
-  "./assets/s2/access.js?v=1",
-  "./assets/app.js?v=61",
-  "./assets/mission1.css?v=6",
-  "./assets/mission1-data.js?v=5",
-  "./assets/mission1.js?v=5",
-  "./assets/access.js?v=5",
+  "./assets/s2/engine.js?v=2",
+  "./assets/s2/access.js?v=2",
+  "./assets/app.js?v=62",
+  "./assets/media.css?v=1",
+  "./assets/media.js?v=1",
+  "./assets/mission1.css?v=7",
+  "./assets/mission1-data.js?v=6",
+  "./assets/mission1.js?v=6",
+  "./assets/access.js?v=6",
   "./assets/auth.js?v=5",
   "./assets/fonts/Vazirmatn.woff2",
   "./assets/robo-main-banner.webp?v=3",

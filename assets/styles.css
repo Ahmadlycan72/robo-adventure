@@ -50,6 +50,7 @@
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px));
   -webkit-text-size-adjust: 100%;
 }
 
@@ -290,8 +291,21 @@ button {
 .view {
   max-width: 1080px;
   margin: 0 auto;
-  padding: 22px 20px calc(140px + env(safe-area-inset-bottom, 0px));
+  padding: 22px max(20px, env(safe-area-inset-right, 0px)) calc(190px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
   outline: none;
+}
+
+/* پس‌زمینهٔ محو زیر منوی شناور تا متن کارت‌ها از پشت آن بیرون نزند. */
+body::after {
+  content: "";
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 45;
+  height: calc(108px + env(safe-area-inset-bottom, 0px));
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(8, 7, 29, 0) 0%, rgba(8, 7, 29, 0.78) 46%, rgba(8, 7, 29, 0.98) 100%);
 }
 
 .page {
@@ -618,6 +632,12 @@ button {
   font-weight: 800;
   color: var(--turquoise);
   letter-spacing: 0.2px;
+}
+
+.eyebrow svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
 }
 
 /* ---------- ویژگی‌ها ---------- */
@@ -1935,7 +1955,7 @@ button {
   position: fixed;
   right: 16px;
   left: 16px;
-  bottom: 92px;
+  bottom: calc(112px + env(safe-area-inset-bottom, 0px));
   z-index: 80;
   width: fit-content;
   max-width: calc(100% - 32px);
@@ -2058,7 +2078,7 @@ button {
     padding: 9px 16px;
   }
   .view {
-    padding: 16px 16px calc(150px + env(safe-area-inset-bottom, 0px));
+    padding: 16px max(16px, env(safe-area-inset-right, 0px)) calc(206px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
   }
   .hero {
     border-radius: 26px;
@@ -2198,7 +2218,7 @@ button {
 
 /* ---------- صفحه‌خوان کتاب مصور ---------- */
 .book-page {
-  padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: 0;
   animation: page-in 0.35s var(--ease) both;
 }
 
@@ -2267,18 +2287,9 @@ button {
 
 .book-img {
   display: block;
-  width: auto;
   max-width: 100%;
   height: auto;
-  aspect-ratio: auto;
   object-fit: contain;
-  max-height: 72vh;
-  margin: 0 auto;
-  object-fit: contain;
-  background: #07061a;
-  border-radius: 24px;
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow-soft);
 }
 
 .book-copy {
@@ -2442,7 +2453,7 @@ button {
     font-size: 1.5rem;
   }
   .book-page {
-    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: 0;
   }
   .book-sheet {
     padding: 13px 12px 18px;
@@ -2451,8 +2462,7 @@ button {
   .book-figure {
     margin-bottom: 14px;
   }
-  .book-img {
-    max-height: 70vh;
+  .book-media {
     border-radius: 18px;
   }
   .book-page-title {
@@ -2870,4 +2880,90 @@ button:disabled{opacity:.45}
   line-height: 1.9;
   letter-spacing: .01em;
   color: var(--muted);
+}
+
+/* شفاف‌سازی وضعیت قفل مسیر و پیشرفت ذخیره‌شده */
+.progress-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 20px;
+  border: 1px solid rgba(174, 239, 255, 0.28);
+  background: linear-gradient(145deg, rgba(39, 224, 208, 0.09), rgba(123, 77, 255, 0.1));
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.9;
+}
+
+.progress-notice strong {
+  color: #f4faff;
+  font-size: 0.86rem;
+  font-weight: 900;
+}
+
+.status-pill--review {
+  color: #d9ecff;
+  background: rgba(123, 156, 255, 0.16);
+  border-color: rgba(123, 156, 255, 0.5);
+}
+
+.ep-row.is-review {
+  border-color: rgba(123, 156, 255, 0.42);
+}
+
+.path-node.is-review {
+  border-color: rgba(123, 156, 255, 0.8);
+  background: rgba(123, 156, 255, 0.16);
+  color: #e6edff;
+}
+
+.path-node.is-free {
+  border-color: rgba(255, 209, 92, 0.75);
+  color: #ffe9a8;
+}
+
+.ep-row--locked .status-pill--locked,
+.ep-card--locked .ep-card__meta {
+  color: #d5d0f2;
+}
+
+.ep-row__summary,
+.ep-row__title,
+.card__title,
+.book-text,
+.book-extra p,
+.s2-head p,
+.s2-mission-card__body p,
+.s2-city__plate span {
+  text-wrap: pretty;
+}
+
+.page-head > div:first-child {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.page-head .eyebrow {
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 640px) {
+  .page-head {
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .page-head > div:first-child {
+    flex-basis: 100%;
+  }
+
+  .mini-progress {
+    width: 100%;
+    min-width: 0;
+  }
 }

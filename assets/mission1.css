@@ -2417,6 +2417,29 @@ ol {
   }
 }
 
+/* ---------- هماهنگی قاب تصاویر و شکست خط فارسی ---------- */
+.hero-city::after,
+.scene-figure::after {
+  z-index: 2;
+}
+
+.lead,
+.rules-card li,
+.option-text,
+.mash-say p,
+.mash-question,
+.success-choice p,
+.mistake-outcome,
+.fixed-note,
+.brief-card span,
+.level-option__body span,
+.pred-note,
+.chaos-card p,
+.result-stat small,
+.product-card p {
+  text-wrap: pretty;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -44,6 +44,22 @@
     window.CSS && typeof window.CSS.escape === "function" ? window.CSS.escape(String(value)) : String(value).replace(/["\\]/g, "\\$&");
   const unique = (list) => Array.from(new Set(list));
 
+  function mediaLoaderHTML() {
+    return `<span class="media-loader" aria-hidden="true"><span class="media-spinner"></span><span class="media-loader__text">در حال بارگذاری تصویر…</span></span>`;
+  }
+
+  function mediaErrorHTML() {
+    return `<span class="media-error" role="status"><span>تصویر بارگذاری نشد. اتصال اینترنت را بررسی کن.</span><button type="button" class="media-retry" data-media-retry hidden>تلاش دوباره</button></span>`;
+  }
+
+  function mediaPreload(urls, options) {
+    const media = window.RoboMedia;
+    if (!media || typeof media.preloadWhenIdle !== "function") return;
+    const list = (Array.isArray(urls) ? urls : [urls]).filter(Boolean);
+    if (!list.length) return;
+    try { media.preloadWhenIdle(list, options || { delay: 180, timeout: 1500 }); } catch (error) { /* پیش‌بارگذاری اختیاری است */ }
+  }
+
   function hashString(str) {
     let h = 2166136261;
     for (let i = 0; i < str.length; i += 1) {
@@ -191,14 +207,62 @@
   }
 
   function warmMissionMedia() {
-    if (!S2 || !S2.media || typeof S2.media.warm !== "function") return;
     registerMissionMeta();
-    try {
-      const task = S2.media.warm("m1");
-      if (task && typeof task.catch === "function") task.catch(() => {});
-    } catch (error) {
-      /* گرم‌کردن تصاویر اختیاری است */
+    preloadUpcomingMedia();
+  }
+
+  function finalStepMediaURLs(step) {
+    if (!step) return [];
+    if (step.type === "consequence") {
+      const meta = D.CONSEQUENCES[step.group && step.group.consequenceId];
+      return meta && meta.img ? [meta.img] : [];
     }
+    if (step.type === "success") {
+      const meta = D.SUCCESS[step.successId];
+      return meta && meta.img ? [meta.img] : [];
+    }
+    return [];
+  }
+
+  /* فقط عکس بخش یا رویداد بعدی پیش‌بارگذاری می‌شود؛ نه همهٔ تصاویر مأموریت یک‌جا. */
+  function nextMediaURLs() {
+    if (state.phase === "intro") {
+      const first = sectionById(1);
+      return first ? [first.sceneImg] : [];
+    }
+    if (state.phase === "section") {
+      const section = sectionById(state.step);
+      if (!section) return [];
+      if (section.id < 6) {
+        const next = sectionById(section.id + 1);
+        return next ? [next.sceneImg] : [];
+      }
+      if (section.id === 6) {
+        const events = simEventsForLevel(state.level);
+        const nextSection = sectionById(7);
+        return [events[0] && events[0].img, nextSection && nextSection.sceneImg];
+      }
+      return [];
+    }
+    if (state.phase === "simulator") {
+      const events = simEventsForLevel(state.level);
+      const nextEvent = events[clamp(state.simIndex + 1, 0, events.length - 1)];
+      if (state.simIndex + 1 < events.length && nextEvent) return [nextEvent.img];
+      const nextSection = sectionById(7);
+      return nextSection ? [nextSection.sceneImg] : [];
+    }
+    if (state.phase === "final" && state.lastResult) {
+      const steps = finalSteps(state.lastResult);
+      const next = steps[clamp(state.finalStep + 1, 0, steps.length - 1)];
+      return finalStepMediaURLs(next);
+    }
+    return [];
+  }
+
+  function preloadUpcomingMedia() {
+    const urls = unique(nextMediaURLs().filter(Boolean));
+    if (!urls.length) return;
+    mediaPreload(urls, { delay: 180, timeout: 1500 });
   }
 
   /* ---------- وضعیت ---------- */
@@ -558,7 +622,7 @@
       if (mode === "all-done" || section.id < current) cls = "is-done";
       else if (section.id === current) cls = "is-current";
       const dot = cls === "is-done" ? "✓" : fa(section.id);
-      const stateText = cls === "is-done" ? "تأییدشده" : cls === "is-current" ? "بخش فعلی" : "بعدی";
+      const stateText = cls === "is-done" ? "تأیید‌شده" : cls === "is-current" ? "بخش فعلی" : "بعدی";
       return `<li class="step-track__item ${cls}" ${cls === "is-current" ? 'aria-current="step"' : ""} aria-label="بخش ${fa(section.id)}: ${esc(section.short)}، ${stateText}"><span class="step-dot" aria-hidden="true">${dot}</span></li>`;
     }).join("");
     return `<ol class="step-track" aria-label="پیشرفت هفت بخش مأموریت">${items}</ol>`;
@@ -570,7 +634,7 @@
       <div>
         <b>سؤال راهنما از مَش ربات</b>
         <p>«کدام شهروند ربات در شهر تو بیشتر در خطر بود؟»</p>
-        <span>این سؤال جواب آماده نمی‌دهد؛ فقط برای فکرکردن است.</span>
+        <span>این سؤال جواب آماده نمی‌دهد؛ فقط برای فکر‌کردن است.</span>
       </div>
     </div>`;
   }
@@ -585,11 +649,11 @@
   function partnerRowHTML() {
     return `<div class="partner-row">
       <div class="partner-chip partner-chip--robo">
-        <img class="avatar avatar--robo" src="${ASSETS.robo}" alt="روبوی روشن و درخشان" width="1152" height="2048" decoding="async" />
+        <img class="avatar avatar--robo" src="${ASSETS.robo}" alt="روبوی روشن و درخشان" width="720" height="1280" decoding="async" />
         <div><b>روبو</b><span>روشن و درخشان؛ آمادهٔ ساختن</span></div>
       </div>
       <div class="partner-chip partner-chip--mash">
-        <img class="avatar avatar--mash" src="${ASSETS.mash}" alt="مَش ربات؛ ربات پیر با ریش سفید و آچار" width="1024" height="1280" decoding="async" />
+        <img class="avatar avatar--mash" src="${ASSETS.mash}" alt="مَش ربات؛ ربات پیر با ریش سفید و آچار" width="640" height="800" decoding="async" />
         <div><b>مَش ربات</b><span>همراه و راهنمای تو</span></div>
       </div>
     </div>`;
@@ -648,7 +712,7 @@
     if (selectedSet.has("m6-prototype-test")) names.push("آزمایش نمونهٔ اول");
     const mapLabel = names.length
       ? `نقشهٔ گذرگاه و برج چشم‌وگوش؛ جای نصب‌ها و آزمایش‌های انتخاب‌شده: ${names.join("، ")}`
-      : "نقشهٔ گذرگاه و برج چشم‌وگوش؛ هنوز جای نصب یا آزمایشی انتخاب نشده است";
+      : "نقشهٔ گذرگاه و برج چشم‌وگوش؛ هنوز جای نصب یا برنامهٔ آزمایش انتخاب نشده است";
 
     const litClass = selectedSet.has("m5-city-on-day-one") ? " is-lit" : "";
     const testClass = selectedSet.has("m6-prototype-test") ? " is-testing" : "";
@@ -813,8 +877,10 @@
       <p class="eyebrow">فصل دوم · شهر سازنده‌ها · مأموریت اول</p>
       <h1 id="introTitle" data-autofocus>برج چشم‌وگوش شهر</h1>
       <p class="lead">شهر سازنده‌ها در مه و تاریکی فرو رفته و برج چشم‌وگوش خاموش است. روبو روشن و درخشان است و مَش ربات همراه توست. با طراحی، آزمایش و نگهداری برج، گذرگاه شهروندان ربات را امن کن و شهر را دوباره بیدار کن.</p>
-      <figure class="hero-city">
-        <img src="${ASSETS.darkCity}" alt="شهر ربات‌های سازنده در مه و تاریکی؛ برج چشم‌وگوش خاموش است و روبوی روشن و درخشان و مَش ربات در آغاز شهر ایستاده‌اند." width="2048" height="1152" decoding="async" />
+      <figure class="hero-city media-frame is-loading" data-media-frame>
+        <img class="media-img" data-media-img src="${ASSETS.darkCity}" alt="شهر ربات‌های سازنده در مه و تاریکی؛ برج چشم‌وگوش خاموش است و روبوی روشن و درخشان و مَش ربات در آغاز شهر ایستاده‌اند." width="1600" height="900" fetchpriority="high" decoding="async" />
+        ${mediaLoaderHTML()}
+        ${mediaErrorHTML()}
         <span class="fog fog--a" aria-hidden="true"></span>
         <span class="fog fog--b" aria-hidden="true"></span>
         <figcaption><span class="lit-star" aria-hidden="true">✦</span> شهر خاموش، تاریک و مه‌آلود است؛ روبو روشن و درخشان است و مَش ربات همراه اوست.</figcaption>
@@ -862,8 +928,10 @@
       <p class="eyebrow">بخش ${fa(section.id)} از ${fa(TOTAL_SECTIONS)} · ${esc(section.short)}</p>
       <h2 id="screenTitle" data-autofocus>${esc(section.title)}</h2>
       <div class="scene-block">
-        <figure class="scene-figure">
-          <img src="${esc(section.sceneImg)}" alt="${esc(section.sceneAlt)}" width="2048" height="1152" decoding="async" />
+        <figure class="scene-figure media-frame is-loading" data-media-frame>
+          <img class="media-img" data-media-img src="${esc(section.sceneImg)}" alt="${esc(section.sceneAlt)}" width="1600" height="900" fetchpriority="high" decoding="async" />
+          ${mediaLoaderHTML()}
+          ${mediaErrorHTML()}
           <figcaption>${esc(section.sceneCaption)}</figcaption>
         </figure>
         <div class="mash-say">
@@ -917,8 +985,10 @@
       <p class="eyebrow">شبیه‌ساز خنثی · رویداد ${fa(index + 1)} از ${fa(events.length)}</p>
       <h2 id="simTitle" data-autofocus>شبیه‌ساز خنثی</h2>
       <p class="lead lead--sm">شبیه‌ساز فقط رویداد را نشان می‌دهد و قبل از لحظهٔ نتیجه متوقف می‌شود. هیچ رنگ چراغ، برچسب درست و غلط یا پیامد نهایی اینجا دیده نمی‌شود.</p>
-      <figure class="sim-figure">
-        <img src="${esc(ev.img)}" alt="${esc(ev.alt)}" width="1600" height="900" decoding="async" />
+      <figure class="sim-figure media-frame is-loading" data-media-frame>
+        <img class="media-img" data-media-img src="${esc(ev.img)}" alt="${esc(ev.alt)}" width="1600" height="900" fetchpriority="high" decoding="async" />
+        ${mediaLoaderHTML()}
+        ${mediaErrorHTML()}
         ${simOverlayHTML(ev.overlays)}
         <figcaption>
           <span class="sim-chip"><span aria-hidden="true">${ev.icon}</span> ${esc(ev.title)}</span>
@@ -960,11 +1030,11 @@
       ${stepTrackHTML(7, "all-done")}
       <p class="eyebrow">پیش از نتیجه · همهٔ بخش‌ها تأیید شد</p>
       <div class="prediction-head">
-        <img class="avatar avatar--mash avatar--lg" src="${ASSETS.mash}" alt="مَش ربات" width="1024" height="1280" decoding="async" />
+        <img class="avatar avatar--mash avatar--lg" src="${ASSETS.mash}" alt="مَش ربات" width="640" height="800" decoding="async" />
         <div>
           <h2 id="predTitle" data-autofocus>پیش‌بینی کن</h2>
           <h3 id="predQuestion" class="pred-question">«فکر می‌کنی برج تو کجا بیشتر ممکن است اشتباه کند؟»</h3>
-          <p class="pred-note">یک یا چند مورد را انتخاب کن. این پیش‌بینی نمره یا نتیجهٔ مأموریت را تغییر نمی‌دهد؛ فقط برای فکرکردن است و در پایان نتیجه را با آن مقایسه می‌کنی.</p>
+          <p class="pred-note">یک یا چند مورد را انتخاب کن. این پیش‌بینی نمره یا نتیجهٔ مأموریت را تغییر نمی‌دهد؛ فقط برای فکر‌کردن است و در پایان نتیجه را با آن مقایسه می‌کنی.</p>
           <button type="button" class="btn btn--ghost btn--sm speak-btn" data-action="speak" data-speak-idle="خواندن پرسش و گزینه‌ها" aria-label="خواندن پرسش و گزینه‌ها"><span aria-hidden="true">🔊</span> <span id="speakLabel">خواندن پرسش و گزینه‌ها</span></button>
           <p class="speech-status" id="speechStatus" role="status" aria-live="polite"></p>
         </div>
@@ -1003,7 +1073,7 @@
       return `<section class="prediction-compare" aria-labelledby="predCompareTitle">
         <h3 id="predCompareTitle">پیش‌بینی تو و نتیجهٔ واقعی</h3>
         <p><b>پیش‌بینی تو:</b> ${predictedText}</p>
-        <p>چون همهٔ انتخاب‌ها درست بود، در این اجرا ضعف واقعی نداشتیم؛ پیش‌بینی‌ات فقط برای فکرکردن بود و روی نتیجه اثری نداشت. جاهایی که حدس زدی، همان بخش‌هایی هستند که باید در هر طراحی مراقبشان باشی.</p>
+        <p>چون همهٔ انتخاب‌ها درست بود، در این اجرا ضعف واقعی نداشتیم؛ پیش‌بینی‌ات فقط برای فکر‌کردن بود و روی نتیجه اثری نداشت. جاهایی که حدس زدی، همان بخش‌هایی هستند که باید در هر طراحی مراقبشان باشی.</p>
       </section>`;
     }
     const actualTags = unique(
@@ -1018,7 +1088,7 @@
     const actualText = actualLabels.length ? actualLabels.map((t) => `«${esc(t)}»`).join("، ") : "ضعف مشخصی ثبت نشد.";
     const matchText = matchedLabels.length
       ? `پیش‌بینی‌ات به ${fa(matchedLabels.length)} مورد از ضعف‌های واقعی این اجرا نزدیک بود: ${matchedLabels.map((t) => `«${esc(t)}»`).join("، ")}.`
-      : "پیش‌بینی‌ات در این اجرا با ضعف‌های واقعی هم‌خوان نبود؛ اشکالی ندارد، این بخش فقط برای فکرکردن بود و روی نتیجه اثری نداشت.";
+      : "پیش‌بینی‌ات در این اجرا با ضعف‌های واقعی هم‌خوان نبود؛ اشکالی ندارد، این بخش فقط برای فکر‌کردن بود و روی نتیجه اثری نداشت.";
     return `<section class="prediction-compare" aria-labelledby="predCompareTitle">
       <h3 id="predCompareTitle">پیش‌بینی تو و نتیجهٔ واقعی</h3>
       <p><b>پیش‌بینی تو:</b> ${predictedText}</p>
@@ -1070,15 +1140,17 @@
     const spentC = result.spentCoins;
     const spentE = result.spentEnergy;
     const badges = badgesForSuccess().map((b) => `<article class="award-badge">
-        <span class="award-badge__img"><img src="${b.img}" alt="${esc(b.alt)}" loading="lazy" decoding="async" /></span>
+        <span class="award-badge__img"><img src="${b.img}" alt="${esc(b.alt)}" width="1600" height="900" loading="lazy" decoding="async" /></span>
         <strong>${esc(b.name)}</strong>
         <span>${esc(b.desc)}</span>
       </article>`).join("");
     return `<section class="screen screen--success" aria-labelledby="finalTitle">
       <p class="eyebrow">مأموریت کامل شد · پایان موفق</p>
       <h1 id="finalTitle" data-autofocus>شهر روشن و بیدار شد!</h1>
-      <figure class="outcome-figure outcome-figure--bright">
-        <img src="${ASSETS.brightCity}" alt="${esc(D.CONSEQUENCES[12].alt)}" width="2048" height="1152" decoding="async" />
+      <figure class="outcome-figure outcome-figure--bright media-frame is-loading" data-media-frame>
+        <img class="media-img" data-media-img src="${ASSETS.brightCity}" alt="${esc(D.CONSEQUENCES[12].alt)}" width="1600" height="900" fetchpriority="high" decoding="async" />
+        ${mediaLoaderHTML()}
+        ${mediaErrorHTML()}
       </figure>
       <p class="lead">برج چشم‌وگوش روشن شد، مه کنار رفت و شهروندان ربات و ربات‌های پیک با آرامش از گذرگاه عبور می‌کنند. روبو و مَش ربات در شهر روشن و بیدار کنار هم ایستاده‌اند.</p>
       <div class="result-stats">
@@ -1098,7 +1170,7 @@
       <section class="product-save" aria-labelledby="productTitle">
         <h2 id="productTitle">محصول در کارگاه ذخیره شد</h2>
         <div class="product-card">
-          <img src="${ASSETS.brightCity}" alt="برج چشم‌وگوش روشن در شهر بیدار؛ روبو و مَش ربات و شهروندان ربات" loading="lazy" decoding="async" />
+          <img src="${ASSETS.brightCity}" alt="برج چشم‌وگوش روشن در شهر بیدار؛ روبو و مَش ربات و شهروندان ربات" width="1600" height="900" loading="lazy" decoding="async" />
           <div>
             <strong>${esc(D.PRODUCT.name)}</strong>
             <span class="saved-tag">ذخیره‌شده در کارگاه فصل دوم</span>
@@ -1173,8 +1245,10 @@
     return `<section class="screen screen--outcome screen--chaos" aria-labelledby="outcomeTitle">
       <p class="eyebrow">مرحلهٔ آخر · پایان این تلاش</p>
       <h2 id="outcomeTitle" data-autofocus>شهر آشفته شد</h2>
-      <figure class="outcome-figure outcome-figure--chaos">
-        <img src="${ASSETS.chaoticCity}" alt="${esc(D.CONSEQUENCES[11].alt)}" width="2048" height="1152" decoding="async" />
+      <figure class="outcome-figure outcome-figure--chaos media-frame is-loading" data-media-frame>
+        <img class="media-img" data-media-img src="${ASSETS.chaoticCity}" alt="${esc(D.CONSEQUENCES[11].alt)}" width="1600" height="900" fetchpriority="high" decoding="async" />
+        ${mediaLoaderHTML()}
+        ${mediaErrorHTML()}
       </figure>
       <div class="chaos-card chaos-card--${result.chaos}">
         <span class="chaos-icon" aria-hidden="true">${info.icon}</span>
@@ -1205,6 +1279,7 @@
     if (state.phase === "section") updateBudgetUI();
     if (state.phase === "prediction") updatePredictionConfirmState();
     updateChrome();
+    preloadUpcomingMedia();
     if (opts.scroll !== false) window.scrollTo(0, 0);
     if (opts.focus !== false) {
       window.requestAnimationFrame(() => {
@@ -1358,13 +1433,13 @@
           : `باقی‌ماندهٔ انرژی: ۰ واحد (سکهٔ باقی‌مانده: ${fa(coinsLeft)} سکه)`;
       let outcome;
       if (state.level === 1) {
-        if (both) outcome = "همهٔ بودجه و انرژی خرج شد و چیزی برای تمیزکردن، تعمیر و ادامهٔ کار برج نماند؛ سنسورها کثیف و چراغ‌ها خاموش ماندند.";
-        else if (coinsLeft <= 0) outcome = "سکه‌ای برای تعمیر و تمیزکردن برج نماند؛ سنسورها کثیف شدند و برج درست کار نکرد.";
+        if (both) outcome = "همهٔ بودجه و انرژی خرج شد و چیزی برای تمیز‌کردن، تعمیر و ادامهٔ کار برج نماند؛ سنسورها کثیف و چراغ‌ها خاموش ماندند.";
+        else if (coinsLeft <= 0) outcome = "سکه‌ای برای تعمیر و تمیز‌کردن برج نماند؛ سنسورها کثیف شدند و برج درست کار نکرد.";
         else outcome = "انرژی برای ادامهٔ کار برج نماند؛ چراغ‌ها خاموش شدند و شهروندان ربات گیج ماندند.";
       } else if (both) {
-        outcome = "وقتی همهٔ بودجه و انرژی در ساخت خرج شود، برای تمیزکردن سنسورها، تعمیر برج و ادامهٔ کار چیزی نمی‌ماند؛ سنسورها کثیف می‌شوند و چراغ‌ها خاموش می‌مانند.";
+        outcome = "وقتی همهٔ بودجه و انرژی در ساخت خرج شود، برای تمیز‌کردن سنسورها، تعمیر برج و ادامهٔ کار چیزی نمی‌ماند؛ سنسورها کثیف می‌شوند و چراغ‌ها خاموش می‌مانند.";
       } else if (coinsLeft <= 0) {
-        outcome = "خرج‌شدن همهٔ سکه‌ها یعنی برای تعمیر و تمیزکردن برج ذخیره‌ای نمانده است؛ سنسورها کثیف می‌شوند و برج در باران و شلوغی درست کار نمی‌کند.";
+        outcome = "خرج‌شدن همهٔ سکه‌ها یعنی برای تعمیر و تمیز‌کردن برج ذخیره‌ای نمانده است؛ سنسورها کثیف می‌شوند و برج در باران و شلوغی درست کار نمی‌کند.";
       } else {
         outcome = "خرج‌شدن همهٔ انرژی شهر یعنی برج توان ادامهٔ کار و نگهداری ندارد؛ چراغ‌ها خاموش می‌شوند و شهروندان ربات سرگردان می‌مانند.";
       }

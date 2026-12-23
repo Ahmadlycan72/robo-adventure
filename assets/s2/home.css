@@ -118,6 +118,21 @@ a.s2-roadmap-card:hover {
   background: rgba(255, 255, 255, 0.02);
 }
 
+.s2-roadmap-card.is-upcoming {
+  border-style: dashed;
+  border-color: rgba(174, 239, 255, 0.16);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.s2-roadmap-card.is-upcoming .s2-roadmap-card__icon,
+.s2-roadmap-card.is-upcoming strong {
+  opacity: 0.8;
+}
+
+.s2-roadmap-card.is-upcoming .s2-roadmap-card__state {
+  color: #cfc9f2;
+}
+
 .s2-roadmap-card.is-locked .s2-roadmap-card__icon,
 .s2-roadmap-card.is-locked strong {
   opacity: 0.72;
