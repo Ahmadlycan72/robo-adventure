@@ -1,4 +1,4 @@
-# کلیدهای امضا و اطلاعات حساس هرگز داخل مخزن نمی‌روند
+# کلیدها و فایل‌های حساس هرگز commit نشوند
 keystore/
 *.p12
 *.jks
@@ -10,7 +10,7 @@ keystore/
 *.env.*
 !*.env.example
 
-# خروجی‌های ساخت اندروید
+# خروجی‌های build و APK
 android/.gradle/
 android/build/
 android/app/build/
@@ -18,11 +18,16 @@ android/local.properties
 android/captures/
 *.apk
 *.aab
+*.sha256
 *.iml
 .idea/
 .DS_Store
 
-# خروجی‌های موقت
+# گزارش‌ها و اسکرین‌شات‌های تست
+screenshots/
+test-results/
+
+# وابستگی‌ها و فایل‌های موقت
 node_modules/
 __pycache__/
 *.pyc

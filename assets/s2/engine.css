@@ -1,0 +1,195 @@
+/* ============================================================
+   استایل مشترک موتور فصل دوم برای مأموریت‌های آینده
+   مأموریت ۱ استایل کامل خودش را در mission1.css دارد؛ مأموریت‌های ۲ تا ۷
+   این فایل را برای قانون یکدستِ نمایش پایانی (پیامد ← موفقیت ← پایان)
+   و اجزای پایه به کار می‌برند و استایل بازی خودشان را جدا اضافه می‌کنند.
+   ============================================================ */
+
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("../fonts/Vazirmatn.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --s2-bg: #0b0922;
+  --s2-panel: rgba(25, 22, 66, 0.88);
+  --s2-card: rgba(255, 255, 255, 0.055);
+  --s2-line: rgba(255, 255, 255, 0.13);
+  --s2-text: #f7f5ff;
+  --s2-muted: #c5c0e8;
+  --s2-muted-2: #9b96c4;
+  --s2-gold: #ffd15c;
+  --s2-gold-2: #f5a623;
+  --s2-teal: #27e0d0;
+  --s2-blue: #7b9cff;
+  --s2-warn: #ffb45c;
+  --s2-radius: 24px;
+  --s2-shadow: 0 24px 54px -26px rgba(0, 0, 0, 0.9);
+  --s2-font: "Vazirmatn", "Tahoma", "Segoe UI", sans-serif;
+}
+
+.s2-mission-page {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--s2-font);
+  color: var(--s2-text);
+  background: radial-gradient(900px 500px at 88% -5%, rgba(123, 77, 255, 0.22), transparent 65%), linear-gradient(165deg, #100d2e 0%, #0b0922 55%, #09081c 100%);
+  line-height: 1.9;
+}
+
+.s2-mission-wrap {
+  width: min(100%, 980px);
+  margin-inline: auto;
+  padding: 16px 16px 40px;
+}
+
+.s2-mission-page .screen {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.s2-mission-page .eyebrow {
+  margin: 0;
+  color: var(--s2-gold);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.s2-mission-page h1,
+.s2-mission-page h2,
+.s2-mission-page h3 {
+  margin: 0;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+
+.s2-mission-page h2 { font-size: clamp(1.36rem, 5.3vw, 2rem); font-weight: 900; }
+.s2-mission-page h3 { font-size: clamp(1.04rem, 4.2vw, 1.25rem); font-weight: 800; }
+.s2-mission-page .lead { color: #dedaf7; font-size: 0.98rem; line-height: 2; }
+.s2-mission-page .lead--sm { font-size: 0.9rem; color: var(--s2-muted); }
+.s2-mission-page .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 10px 18px;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1.5;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.s2-mission-page .btn--primary {
+  background: linear-gradient(135deg, #ffd15c 0%, #f5a623 100%);
+  color: #1a1440;
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: 0 16px 30px -16px rgba(255, 180, 60, 0.85);
+}
+.s2-mission-page .btn--ghost { background: rgba(255, 255, 255, 0.06); border-color: var(--s2-line); color: var(--s2-text); }
+.s2-mission-page .btn--lg { min-height: 54px; padding: 13px 20px; border-radius: 18px; font-size: 1.02rem; }
+.s2-mission-page .btn--block { display: flex; width: 100%; }
+.s2-mission-page .btn:disabled { opacity: 0.52; cursor: not-allowed; }
+.s2-mission-page :focus-visible { outline: 3px solid #a9efff; outline-offset: 3px; }
+
+.s2-mission-page .avatar {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  object-fit: cover;
+  object-position: center top;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: #0d0b2a;
+}
+
+.s2-mission-page .mash-question-card,
+.s2-mission-page .mash-guide {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 209, 92, 0.35);
+  background: linear-gradient(135deg, rgba(255, 209, 92, 0.08), rgba(255, 138, 155, 0.06));
+}
+.s2-mission-page .mash-question-card > div,
+.s2-mission-page .mash-guide > div { min-width: 0; flex: 1; }
+.s2-mission-page .mash-question-card b,
+.s2-mission-page .mash-guide b { display: block; color: var(--s2-gold); font-size: 0.8rem; font-weight: 900; margin-bottom: 2px; }
+.s2-mission-page .mash-question { color: #fff7dd; font-size: 1.04rem; font-weight: 800; line-height: 1.9; margin: 0 0 4px; }
+.s2-mission-page .mash-question__hint { display: block; color: var(--s2-muted-2); font-size: 0.76rem; }
+.s2-mission-page .mash-guide { border-color: rgba(255, 180, 92, 0.48); background: rgba(255, 180, 92, 0.09); }
+.s2-mission-page .mash-guide p { color: #fff0d8; margin: 0; font-weight: 800; }
+.s2-mission-page .mash-guide span { display: block; margin-top: 4px; color: var(--s2-muted); font-size: 0.78rem; }
+
+/* ---------- قانون مشترک مرحلهٔ آخر ---------- */
+.outcome-figure {
+  margin: 0;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--s2-radius);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: #0a0e24;
+  box-shadow: var(--s2-shadow);
+}
+.outcome-figure > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.outcome-figure--bright { border-color: rgba(255, 209, 92, 0.7); }
+.outcome-figure--chaos { border-color: rgba(255, 180, 92, 0.48); }
+.outcome-figure--success { border-color: rgba(39, 224, 208, 0.65); }
+
+.mistake-box,
+.success-box {
+  padding: 14px;
+  border-radius: 22px;
+  border: 1px solid var(--s2-line);
+  background: var(--s2-panel);
+  box-shadow: var(--s2-shadow);
+}
+.mistake-box h3,
+.success-box h3 { margin-bottom: 10px; color: #fff; font-size: 0.98rem; }
+.success-box { border-color: rgba(39, 224, 208, 0.32); background: linear-gradient(145deg, rgba(39, 224, 208, 0.075), rgba(255, 209, 92, 0.045)); }
+.mistake-list,
+.success-choice-list { list-style: none; display: grid; gap: 9px; margin: 0; padding: 0; }
+.mistake-item { padding: 11px 12px; border-radius: 16px; border: 1px solid rgba(255, 180, 92, 0.28); background: rgba(255, 180, 92, 0.055); }
+.mistake-tag {
+  display: inline-flex;
+  margin-bottom: 5px;
+  padding: 1px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 180, 92, 0.45);
+  background: rgba(255, 180, 92, 0.14);
+  color: #ffd9a8;
+  font-size: 0.72rem;
+  font-weight: 900;
+  line-height: 1.8;
+}
+.mistake-tag--missed { border-color: rgba(39, 224, 208, 0.45); background: rgba(39, 224, 208, 0.12); color: #b9fff8; }
+.mistake-tag--maintenance { border-color: rgba(123, 156, 255, 0.5); background: rgba(123, 156, 255, 0.14); color: #d9e3ff; }
+.mistake-choice { margin: 0 0 4px; color: #fff; font-size: 0.92rem; font-weight: 800; line-height: 1.9; }
+.mistake-outcome { margin: 0; color: var(--s2-muted); font-size: 0.86rem; line-height: 1.95; }
+
+.success-choice { display: flex; align-items: flex-start; gap: 9px; padding: 10px 11px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.045); }
+.success-choice__icon { flex: 0 0 34px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; border: 1px solid rgba(39, 224, 208, 0.28); background: rgba(39, 224, 208, 0.12); font-size: 1.05rem; line-height: 1; }
+.success-choice div { min-width: 0; flex: 1; }
+.success-choice b { display: block; color: #f7fffd; font-size: 0.88rem; font-weight: 750; line-height: 1.9; }
+.success-choice p { margin: 3px 0 0; color: var(--s2-muted); font-size: 0.8rem; line-height: 1.9; }
+
+.final-actions { display: grid; gap: 9px; margin-top: 4px; }
+.fixed-note { display: flex; gap: 6px; align-items: flex-start; margin: 0; color: var(--s2-muted-2); font-size: 0.77rem; line-height: 1.85; }
+
+.chaos-card { display: flex; align-items: flex-start; gap: 11px; padding: 14px; border-radius: 22px; border: 1px solid rgba(255, 180, 92, 0.46); background: rgba(255, 180, 92, 0.09); }
+.chaos-card--danger { border-color: rgba(255, 138, 155, 0.58); background: rgba(255, 138, 155, 0.1); }
+.chaos-card--single { border-color: rgba(123, 156, 255, 0.46); background: rgba(123, 156, 255, 0.09); }
+.chaos-icon { flex: 0 0 auto; font-size: 1.7rem; line-height: 1.4; }
+.chaos-card strong { display: block; margin-bottom: 3px; font-size: 1.02rem; font-weight: 900; }
+.chaos-card p { margin: 0; color: #f0ebff; font-size: 0.88rem; line-height: 1.95; }

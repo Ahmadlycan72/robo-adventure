@@ -1,21 +1,35 @@
 /* ============================================================
-   ماجراجویی‌های روبو — Service Worker
-   پوستهٔ برنامه و محتوای خوانده‌شده را برای مطالعهٔ آفلاین نگه می‌دارد.
+   ماجراجویی‌های روبو — نسخهٔ آزمایشی دو فصل — Service Worker
+   پوستهٔ سبک برنامه و فصل اول در کش پوسته؛ عکس‌های هر مأموریت فصل دوم
+   فقط هنگام نیاز و به‌صورت کنترل‌شده در کش رسانه بارگذاری می‌شوند.
    ============================================================ */
 
-const SHELL_CACHE = "robo-shell-v58";
-const CONTENT_CACHE = "robo-content-v45";
+const SHELL_CACHE = "robo-trial-shell-v5";
+const CONTENT_CACHE = "robo-trial-content-v5";
+const MEDIA_CACHE = "robo-trial-media-v5";
 
 const SHELL = [
   "./",
   "./index.html",
+  "./mission1.html",
   "./assets/styles.css?v=26",
   "./assets/theme-cinematic.css?v=2",
-  "./assets/app.js?v=57",
-   "./assets/access.js?v=5",
-   "./assets/auth.js?v=5",
+  "./assets/season2.css?v=1",
+  "./assets/s2/home.css?v=1",
+  "./assets/s2/engine.css?v=1",
+  "./assets/s2/engine.js?v=1",
+  "./assets/s2/access.js?v=1",
+  "./assets/app.js?v=61",
+  "./assets/mission1.css?v=6",
+  "./assets/mission1-data.js?v=5",
+  "./assets/mission1.js?v=5",
+  "./assets/access.js?v=5",
+  "./assets/auth.js?v=5",
   "./assets/fonts/Vazirmatn.woff2",
   "./assets/robo-main-banner.webp?v=3",
+  "./assets/robo-mark.webp",
+  "./assets/robo-mascot.webp",
+  "./assets/robo-world.webp",
   "./assets/badges/badge-conqueror.webp",
   "./assets/badges/badge-map-reader.webp",
   "./assets/badges/badge-traveler.webp",
@@ -32,9 +46,6 @@ const SHELL = [
   "./assets/badges/path-10.webp",
   "./assets/badges/path-11.webp",
   "./assets/badges/path-12.webp",
-  "./assets/robo-mark.webp",
-  "./assets/robo-mascot.webp",
-  "./assets/robo-world.webp",
   "./assets/sections/section-daily.webp",
   "./assets/sections/section-labs.webp",
   "./assets/sections/section-workshop.webp",
@@ -69,13 +80,37 @@ const SHELL = [
   "./assets/workshop/ws-test4.webp",
   "./assets/icons/icon-192.png",
   "./assets/icons/icon-512.png",
+  /* پایهٔ ثابت فصل دوم؛ عکس‌های پیامد/موفقیت/رویدادها در کش رسانه و هنگام نیاز بارگذاری می‌شوند. */
+  "./assets/s2/season2-banner.webp",
+  "./assets/s2/season2-home-city-map.webp",
+  "./assets/s2/mission1-step4-prototype.webp",
+  "./assets/s2/mission1-step5-safety-privacy.webp",
+  "./assets/s2/mission1-step6-testing-fixing.webp",
+  "./assets/s2/mission1-step7-presentation-maintenance.webp",
+  "./assets/s2/robo-trained.webp",
+  "./assets/s2/mash-robot.webp",
+  "./assets/s2/scene-entry.webp",
   "./manifest.webmanifest",
   "./data/episode-01.json",
-   "./data/episode-02.json",
-   "./data/episode-03.json",
-   "./data/episode-04.json",
-   "./data/episode-05.json",
-   "./data/episode-06.json", "./data/episode-07.json", "./data/episode-08.json", "./data/episode-09.json", "./data/episode-10.json", "./data/episode-11.json", "./data/episode-12.json", "./data/episode-13.json", "./data/episode-14.json", "./data/episode-15.json", "./data/episode-16.json", "./data/episode-17.json", "./data/episode-18.json", "./data/episode-19.json", "./data/episode-20.json",
+  "./data/episode-02.json",
+  "./data/episode-03.json",
+  "./data/episode-04.json",
+  "./data/episode-05.json",
+  "./data/episode-06.json",
+  "./data/episode-07.json",
+  "./data/episode-08.json",
+  "./data/episode-09.json",
+  "./data/episode-10.json",
+  "./data/episode-11.json",
+  "./data/episode-12.json",
+  "./data/episode-13.json",
+  "./data/episode-14.json",
+  "./data/episode-15.json",
+  "./data/episode-16.json",
+  "./data/episode-17.json",
+  "./data/episode-18.json",
+  "./data/episode-19.json",
+  "./data/episode-20.json",
 ];
 
 self.addEventListener("install", (event) => {
@@ -89,13 +124,14 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
+  const keep = [SHELL_CACHE, CONTENT_CACHE, MEDIA_CACHE];
   event.waitUntil(
     caches
       .keys()
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== SHELL_CACHE && key !== CONTENT_CACHE)
+            .filter((key) => keep.indexOf(key) === -1)
             .map((key) => caches.delete(key))
         )
       )
@@ -110,22 +146,26 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  /* صفحه‌ها: اول شبکه، بعد کش */
+  /* صفحه‌ها: اول شبکه، بعد کش همان صفحه */
   if (request.mode === "navigate") {
     event.respondWith(
       (async () => {
+        const cache = await caches.open(SHELL_CACHE);
         try {
           const response = await fetch(request);
           if (response && response.ok) {
             const copy = response.clone();
-            caches.open(SHELL_CACHE).then((cache) => cache.put("./index.html", copy)).catch(() => {});
+            cache.put(request, copy).catch(() => {});
             return response;
           }
         } catch (error) {
           /* آفلاین یا خطای شبکه */
         }
-        const cache = await caches.open(SHELL_CACHE);
-        const cached = (await cache.match("./index.html")) || (await cache.match("./"));
+        const cached =
+          (await cache.match(request, { ignoreSearch: true })) ||
+          (await cache.match(url.origin + url.pathname, { ignoreSearch: true })) ||
+          (await cache.match("./index.html")) ||
+          (await cache.match("./"));
         return cached || Response.error();
       })()
     );
@@ -174,6 +214,30 @@ self.addEventListener("fetch", (event) => {
           return cached || Response.error();
         }
       })
+    );
+    return;
+  }
+
+  /* عکس‌های فصل دوم: پوستهٔ ثابت از کش پوسته؛ بقیه فقط هنگام نیاز در کش رسانهٔ کنترل‌شده */
+  if (/^\/assets\/s2\/.+\.(webp|png|jpe?g)$/i.test(url.pathname)) {
+    event.respondWith(
+      (async () => {
+        const shell = await caches.open(SHELL_CACHE);
+        const shellHit = await shell.match(request, { ignoreSearch: true });
+        if (shellHit) return shellHit;
+        const media = await caches.open(MEDIA_CACHE);
+        const mediaHit = await media.match(request, { ignoreSearch: true });
+        if (mediaHit) return mediaHit;
+        try {
+          const response = await fetch(request);
+          if (response && response.ok) {
+            media.put(request, response.clone()).catch(() => {});
+          }
+          return response;
+        } catch (error) {
+          return shellHit || mediaHit || Response.error();
+        }
+      })()
     );
     return;
   }

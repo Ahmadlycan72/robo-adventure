@@ -1,0 +1,490 @@
+/* ============================================================
+   خانهٔ فصل دوم — نقشهٔ پویای شهر، نقشهٔ راه هفت سامانه،
+   نمایشگاه هفت‌سامانه‌ای و پنل بررسی قفل‌ها/تایمر/فروش
+   ============================================================ */
+
+/* ---------- لایهٔ پویای سامانه‌ها روی نقشهٔ شهر ---------- */
+.s2-city__systems {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.s2-city-system {
+  position: absolute;
+  left: var(--s2-x, 50%);
+  top: var(--s2-y, 50%);
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  animation: s2-system-online 0.6s ease both;
+}
+
+.s2-city-system__pin {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  background: radial-gradient(circle, #fff6cf 0%, #ffd15c 62%, #f5a623 100%);
+  color: #1a1440;
+  font-size: 0.95rem;
+  line-height: 1;
+  box-shadow: 0 0 0 5px rgba(255, 209, 92, 0.2), 0 0 22px 6px rgba(255, 209, 92, 0.65);
+}
+
+.s2-city-system__label {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 234, 174, 0.95);
+  color: #241a00;
+  font-size: 0.6rem;
+  font-weight: 900;
+  line-height: 1.75;
+  white-space: nowrap;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.s2-city-system--m1::before {
+  content: "";
+  position: absolute;
+  bottom: 25px;
+  left: 50%;
+  z-index: -1;
+  width: 42px;
+  height: 118px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, rgba(255, 230, 140, 0) 0%, rgba(255, 230, 140, 0.42) 100%);
+  clip-path: polygon(42% 0, 58% 0, 100% 100%, 0 100%);
+  filter: blur(2px);
+}
+
+@keyframes s2-system-online {
+  from { opacity: 0; transform: translate(-50%, -44%) scale(0.9); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+.s2-city__plate .s2-city__systems-count {
+  margin-top: 5px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.14);
+  color: var(--muted);
+  font-size: 0.73rem;
+  line-height: 1.85;
+}
+
+.s2-city__plate .s2-city__systems-count b {
+  color: var(--gold);
+  font-weight: 900;
+}
+
+/* ---------- نقشهٔ راه هفت سامانه ---------- */
+.s2-roadmap-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+
+.s2-roadmap-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 11px 12px 12px;
+  border-radius: 18px;
+  border: 1px solid rgba(174, 239, 255, 0.16);
+  background: rgba(255, 255, 255, 0.035);
+  color: inherit;
+  text-decoration: none;
+}
+
+a.s2-roadmap-card {
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+a.s2-roadmap-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 209, 92, 0.55);
+  background: rgba(255, 209, 92, 0.07);
+}
+
+.s2-roadmap-card.is-locked {
+  border-style: dashed;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.s2-roadmap-card.is-locked .s2-roadmap-card__icon,
+.s2-roadmap-card.is-locked strong {
+  opacity: 0.72;
+}
+
+.s2-roadmap-card.is-open {
+  border-color: rgba(39, 224, 208, 0.45);
+  background: linear-gradient(150deg, rgba(39, 224, 208, 0.09), rgba(255, 255, 255, 0.03));
+}
+
+.s2-roadmap-card.is-done {
+  border-color: rgba(255, 209, 92, 0.55);
+  background: linear-gradient(150deg, rgba(255, 209, 92, 0.11), rgba(255, 255, 255, 0.035));
+}
+
+.s2-roadmap-card__num {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.7;
+}
+
+.s2-roadmap-card__icon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  margin: 2px 0 3px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.055);
+  font-size: 1.12rem;
+  line-height: 1;
+}
+
+.s2-roadmap-card.is-done .s2-roadmap-card__icon,
+.s2-roadmap-card.is-open .s2-roadmap-card__icon {
+  border-color: rgba(255, 209, 92, 0.45);
+  background: rgba(255, 209, 92, 0.12);
+}
+
+.s2-roadmap-card strong {
+  color: #f8f6ff;
+  font-size: 0.88rem;
+  font-weight: 900;
+  line-height: 1.7;
+}
+
+.s2-roadmap-card__shape {
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.85;
+}
+
+.s2-roadmap-card__state {
+  align-self: flex-start;
+  margin-top: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 900;
+  line-height: 1.8;
+}
+
+.s2-roadmap-card.is-done .s2-roadmap-card__state {
+  border-color: rgba(255, 209, 92, 0.45);
+  background: rgba(255, 209, 92, 0.13);
+  color: #ffe6ae;
+}
+
+.s2-roadmap-card.is-open .s2-roadmap-card__state {
+  border-color: rgba(39, 224, 208, 0.45);
+  background: rgba(39, 224, 208, 0.1);
+  color: #bffcf6;
+}
+
+/* ---------- نمایشگاه هفت‌سامانه‌ای ---------- */
+.s2-exhibition-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 209, 92, 0.25);
+  background: rgba(255, 209, 92, 0.06);
+}
+
+.s2-exhibition-progress b {
+  color: #ffe6ae;
+  font-size: 0.82rem;
+  font-weight: 900;
+}
+
+.s2-exhibition-progress span {
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.85;
+}
+
+.s2-exhibit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.s2-exhibit-slot {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.s2-exhibit-slot.is-online {
+  border-color: rgba(255, 209, 92, 0.45);
+  background: linear-gradient(150deg, rgba(255, 209, 92, 0.1), rgba(255, 255, 255, 0.03));
+}
+
+.s2-exhibit-slot.is-pending {
+  border-style: dashed;
+  opacity: 0.78;
+}
+
+.s2-exhibit-slot__icon {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.055);
+  font-size: 0.98rem;
+  line-height: 1;
+}
+
+.s2-exhibit-slot.is-online .s2-exhibit-slot__icon {
+  border-color: rgba(255, 209, 92, 0.45);
+  background: rgba(255, 209, 92, 0.13);
+}
+
+.s2-exhibit-slot > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.s2-exhibit-slot__num {
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1.7;
+}
+
+.s2-exhibit-slot strong {
+  color: #f8f6ff;
+  font-size: 0.83rem;
+  font-weight: 900;
+  line-height: 1.7;
+}
+
+.s2-exhibit-slot__state {
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.8;
+}
+
+.s2-exhibit-slot.is-online .s2-exhibit-slot__state {
+  color: #ffe6ae;
+  font-weight: 800;
+}
+
+/* ---------- پنل بررسی قفل‌ها، تایمر و فروش ---------- */
+.s2-access-panel {
+  margin: 0 0 16px;
+  padding: 0 14px;
+  border-radius: 20px;
+  border: 1px solid rgba(174, 239, 255, 0.18);
+  background: linear-gradient(150deg, rgba(30, 25, 78, 0.86), rgba(13, 11, 44, 0.9));
+}
+
+.s2-access-panel summary {
+  padding: 12px 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 800;
+  line-height: 1.8;
+  cursor: pointer;
+}
+
+.s2-access-panel[open] summary {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.s2-access-panel__body {
+  display: grid;
+  gap: 9px;
+  padding: 11px 0 14px;
+}
+
+.s2-access-note {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 180, 92, 0.4);
+  background: rgba(255, 180, 92, 0.08);
+  color: #ffe2c2;
+  font-size: 0.79rem;
+  line-height: 1.9;
+}
+
+.s2-access-policy {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.s2-access-policy span {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.8;
+}
+
+.s2-access-timer {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.9;
+}
+
+.s2-access-timer b {
+  color: var(--gold);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.s2-gate-list {
+  list-style: none;
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+}
+
+.s2-gate-row {
+  padding: 9px 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.s2-gate-row__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: #f3f0ff;
+  font-size: 0.81rem;
+  line-height: 1.8;
+}
+
+.s2-gate-row__title b {
+  font-weight: 900;
+}
+
+.s2-gate-row__title small {
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.s2-gate-row__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.s2-gate {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-size: 0.67rem;
+  font-weight: 800;
+  line-height: 1.8;
+}
+
+.s2-gate.is-ok {
+  border-color: rgba(39, 224, 208, 0.35);
+  background: rgba(39, 224, 208, 0.07);
+  color: #bffcf6;
+}
+
+.s2-gate.is-blocked {
+  border-color: rgba(255, 180, 92, 0.4);
+  background: rgba(255, 180, 92, 0.08);
+  color: #ffdfb8;
+}
+
+.s2-gate.is-open {
+  border-color: rgba(255, 209, 92, 0.45);
+  background: rgba(255, 209, 92, 0.12);
+  color: #ffe6ae;
+}
+
+.s2-gate.is-closed {
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--muted);
+}
+
+@media (min-width: 560px) {
+  .s2-roadmap-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .s2-exhibit-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .s2-city-system__label {
+    font-size: 0.68rem;
+  }
+}
+
+@media (min-width: 900px) {
+  .s2-roadmap-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .s2-exhibit-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 380px) {
+  .s2-city-system__pin {
+    width: 25px;
+    height: 25px;
+    font-size: 0.82rem;
+  }
+
+  .s2-city-system__label {
+    font-size: 0.54rem;
+    padding: 0 5px;
+  }
+
+  .s2-city-system--m1::before {
+    bottom: 21px;
+    height: 94px;
+  }
+}

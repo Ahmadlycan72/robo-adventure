@@ -2,8 +2,6 @@ package ir.ahmadlycan.roboadventure;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -12,11 +10,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -24,20 +22,33 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.Toast;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+
 /**
- * ماجراجویی روبو — اپ اندروید (WebView نیتیو، بدون کتابخانهٔ خارجی).
+ * ماجراجویی روبو — نسخهٔ آزمایشی دو فصل (APK تست).
  *
- * - صفحهٔ وب و دادهٔ قسمت‌ها از GitHub Pages بارگذاری می‌شوند و Service Worker
- *   محتوای خوانده‌شده را برای مطالعهٔ آفلاین نگه می‌دارد.
- * - فقط دامنه و مسیر خود برنامه در WebView باز می‌شود؛ هیچ لینک بیرونی باز نمی‌شود.
- * - پل JavaScript فقط دو تابع امن دارد: خروج از برنامه (از بخش والدین) و نسخهٔ برنامه.
- * - در قطعی اینترنت، صفحهٔ آفلاین فارسی با دکمهٔ تلاش دوباره نمایش داده می‌شود.
+ * - محتوای کامل نسخهٔ آزمایشی (فصل اول، فصل دوم و مأموریت اول) داخل assets/www
+ *   همراه APK است و از طریق یک مبدأ HTTPS محلی (roboapp.local) و
+ *   shouldInterceptRequest به WebView داده می‌شود؛ بدون وابستگی به وب‌سایت زنده.
+ * - تنها درخواست‌های بیرونی مجاز، درخواست‌های حساب Supabase هستند که از
+ *   fetch انجام می‌شوند و به شبکه منتقل می‌شوند؛ ناوبری به هر دامنهٔ بیرونی
+ *   در WebView مسدود است.
+ * - Service Worker سرو نمی‌شود تا محتوای محلی همیشه از داخل APK خوانده شود و
+ *   در قطعی اینترنت یا حالت آفلاین اختلالی ایجاد نشود.
+ * - پل JavaScript فقط دو تابع امن دارد: خروج از برنامه و نسخهٔ برنامه.
  */
 public class MainActivity extends Activity {
 
     private static final String BG_COLOR = "#08071D";
     private static final String ACCENT_COLOR = "#27E0D0";
     private static final long SPLASH_MAX_MS = 15000L;
+    private static final String ASSET_ROOT = "www";
 
     private WebView webView;
     private ProgressBar progressBar;
@@ -45,7 +56,6 @@ public class MainActivity extends Activity {
     private View splashView;
     private String startUrl;
     private String allowedHost;
-    private String allowedPath;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -55,8 +65,7 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         startUrl = getString(R.string.start_url);
-        allowedHost = getString(R.string.allowed_host).toLowerCase();
-        allowedPath = getString(R.string.allowed_path);
+        allowedHost = getString(R.string.allowed_host).toLowerCase(Locale.ROOT);
 
         rootLayout = findViewById(R.id.root);
         webView = findViewById(R.id.webview);
@@ -103,6 +112,21 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 return handleUri(Uri.parse(url));
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (!isLocalAssetUri(uri)) return null;
+                return serveLocalAsset(uri);
+            }
+
+            @SuppressWarnings("deprecation")
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
+                Uri uri = Uri.parse(url);
+                if (!isLocalAssetUri(uri)) return null;
+                return serveLocalAsset(uri);
             }
 
             @Override
@@ -173,22 +197,93 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** فقط صفحه‌های خود برنامه داخل WebView باز می‌شوند؛ لینک بیرونی اصلاً باز نمی‌شود. */
+    /** فقط صفحه‌های محلی خود برنامه داخل WebView باز می‌شوند؛ لینک بیرونی اصلاً باز نمی‌شود. */
     private boolean handleUri(Uri uri) {
         if (uri == null) return false;
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
         if ("about".equals(scheme) || "data".equals(scheme) || "blob".equals(scheme)) {
             return false;
         }
-        if ("http".equals(scheme) || "https".equals(scheme)) {
-            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
-            String path = uri.getPath() == null ? "" : uri.getPath();
-            if (host.equals(allowedHost) && path.startsWith(allowedPath)) {
-                return false;
-            }
+        if ("https".equals(scheme) && isLocalAssetUri(uri)) {
+            return false;
         }
         Toast.makeText(this, "این لینک در برنامه باز نمی‌شود", Toast.LENGTH_SHORT).show();
         return true;
+    }
+
+    private boolean isLocalAssetUri(Uri uri) {
+        if (uri == null) return false;
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+        return "https".equals(scheme) && host.equals(allowedHost);
+    }
+
+    /** فایل درخواستی را از assets/www داخل APK برمی‌گرداند. */
+    private WebResourceResponse serveLocalAsset(Uri uri) {
+        String path = uri.getPath();
+        if (path == null || path.isEmpty() || "/".equals(path)) {
+            path = "/index.html";
+        } else if (path.endsWith("/")) {
+            path = path + "index.html";
+        }
+        String rel = path.startsWith("/") ? path.substring(1) : path;
+        if (rel.indexOf('\0') >= 0 || rel.indexOf('\\') >= 0) return notFound();
+        for (String segment : rel.split("/")) {
+            if ("..".equals(segment) || ".".equals(segment)) return notFound();
+        }
+        /* Service Worker در APK تست فعال نمی‌شود؛ همهٔ فایل‌ها محلی و همیشه در دسترس‌اند. */
+        if ("sw.js".equalsIgnoreCase(rel)) return notFound();
+
+        String mime = mimeFor(rel);
+        String encoding = isTextMime(mime) ? "UTF-8" : null;
+        try {
+            InputStream stream = getAssets().open(ASSET_ROOT + "/" + rel);
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Cache-Control", "no-cache");
+            headers.put("X-Content-Type-Options", "nosniff");
+            return new WebResourceResponse(mime, encoding, 200, "OK", headers, stream);
+        } catch (IOException error) {
+            return notFound();
+        }
+    }
+
+    private WebResourceResponse notFound() {
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Cache-Control", "no-store");
+        return new WebResourceResponse(
+                "text/plain",
+                "UTF-8",
+                404,
+                "Not Found",
+                headers,
+                new ByteArrayInputStream("Not found".getBytes(StandardCharsets.UTF_8)));
+    }
+
+    private static boolean isTextMime(String mime) {
+        return mime.startsWith("text/")
+                || "application/javascript".equals(mime)
+                || "application/json".equals(mime)
+                || "application/manifest+json".equals(mime)
+                || "image/svg+xml".equals(mime);
+    }
+
+    private static String mimeFor(String path) {
+        String lower = path.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".js")) return "application/javascript";
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".webmanifest")) return "application/manifest+json";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".ico")) return "image/x-icon";
+        if (lower.endsWith(".woff2")) return "font/woff2";
+        if (lower.endsWith(".woff")) return "font/woff";
+        if (lower.endsWith(".ttf")) return "font/ttf";
+        if (lower.endsWith(".txt")) return "text/plain";
+        return "application/octet-stream";
     }
 
     private boolean isHomeUrl(String url) {
@@ -246,17 +341,14 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    /** صفحهٔ آفلاین فارسی وقتی اینترنت قطع است و محتوایی هم کش نشده باشد. */
+    /** صفحهٔ جایگزین فارسی اگر به هر دلیلی محتوای داخلی APK بارگذاری نشد. */
     private void showOfflinePage() {
         String html = "<!doctype html><html lang='fa' dir='rtl'><head><meta charset='utf-8'>"
                 + "<meta name='viewport' content='width=device-width, initial-scale=1'></head>"
                 + "<body style='margin:0;background:" + BG_COLOR + ";color:#f7f5ff;font-family:Tahoma,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;text-align:center'>"
                 + "<div style='padding:28px;max-width:360px'>"
-                + "<div style='width:92px;height:92px;margin:0 auto 16px;border-radius:50%;border:2px solid rgba(39,224,208,.45);display:flex;align-items:center;justify-content:center;background:rgba(123,77,255,.25)'>"
-                + "<svg width='46' height='46' viewBox='0 0 24 24' fill='none' stroke='#27e0d0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M2.5 8.5a16 16 0 0 1 19 0'/><path d='M5.5 12a11 11 0 0 1 13 0'/><path d='M8.6 15.4a6 6 0 0 1 6.8 0'/><circle cx='12' cy='19' r='1.1' fill='#27e0d0' stroke='none'/><path d='M3 3l18 18' stroke='#ff6b81'/></svg>"
-                + "</div>"
-                + "<h1 style='font-size:1.25rem;margin:0 0 10px;color:#ffffff'>اینترنت وصل نیست</h1>"
-                + "<p style='color:#c0bbe3;font-size:.9rem;line-height:2;margin:0 0 22px'>برای اولین بار باید اینترنت وصل باشد تا ماجراجویی روبو ذخیره شود. بعد از خواندن هر قسمت، می‌توانی بدون اینترنت هم مطالعه کنی.</p>"
+                + "<h1 style='font-size:1.25rem;margin:0 0 10px;color:#ffffff'>محتوای برنامه بارگذاری نشد</h1>"
+                + "<p style='color:#c0bbe3;font-size:.9rem;line-height:2;margin:0 0 22px'>محتوای نسخهٔ آزمایشی داخل خود برنامه است و به اینترنت نیاز ندارد. لطفاً دوباره تلاش کن.</p>"
                 + "<a href='" + startUrl + "' style='display:inline-block;padding:12px 30px;border-radius:15px;background:" + ACCENT_COLOR + ";color:#071b2e;font-weight:bold;text-decoration:none;font-size:.95rem'>تلاش دوباره</a>"
                 + "</div></body></html>";
         webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);

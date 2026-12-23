@@ -1,0 +1,1573 @@
+/* ============================================================
+   مأموریت اول فصل دوم — برج چشم‌وگوش شهر
+   منطق بازی: هفت بخش، بودجه و انرژی، شبیه‌ساز خنثی، پیش‌بینی و پیامدها
+   ============================================================ */
+(function () {
+  "use strict";
+
+  const D = window.ROBO_M1_DATA;
+  if (!D) {
+    const root = document.getElementById("app");
+    if (root) root.innerHTML = '<p class="load-error">دادهٔ مأموریت بارگذاری نشد. صفحه را دوباره باز کن.</p>';
+    return;
+  }
+
+  const S2 = window.RoboSeason2 || null;
+  const STORAGE_KEY = "robo:s2:m1:tower:v2";
+  const PRODUCTS_KEY = "robo:s2:products:v1";
+  const TOTAL_SECTIONS = D.SECTIONS.length;
+  const TOTAL_COINS = D.TOTALS.coins;
+  const TOTAL_ENERGY = D.TOTALS.energy;
+  const MAX_ATTEMPTS_KEPT = 50;
+  const PHASES = ["intro", "section", "simulator", "prediction", "final"];
+  const ASSETS = {
+    robo: "assets/s2/robo-trained.webp",
+    mash: "assets/s2/mash-robot.webp",
+    darkCity: "assets/s2/season2-home-city-map.webp",
+    brightCity: "assets/s2/consequences/consequence-12.webp",
+    chaoticCity: "assets/s2/consequences/consequence-11.webp",
+  };
+  const MASH_QUESTION_SIM = "فکر می‌کنی برج اینجا چه چیزی را دیده است؟";
+
+  const appRoot = document.getElementById("app");
+  const liveStatus = document.getElementById("liveStatus");
+  let storageOk = true;
+  let speechActive = false;
+  let speechRun = 0;
+
+  /* ---------- ابزارهای پایه ---------- */
+  const esc = (value = "") =>
+    String(value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  const fa = (value = "") => String(value).replace(/[0-9]/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
+  const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+  const cssEscape = (value) =>
+    window.CSS && typeof window.CSS.escape === "function" ? window.CSS.escape(String(value)) : String(value).replace(/["\\]/g, "\\$&");
+  const unique = (list) => Array.from(new Set(list));
+
+  function hashString(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i += 1) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function seededShuffle(list, seedText) {
+    const rng = mulberry32(hashString(seedText));
+    const arr = list.slice();
+    for (let i = arr.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
+    }
+    return arr;
+  }
+
+  function randomSeed() {
+    try {
+      const values = new Uint32Array(2);
+      window.crypto.getRandomValues(values);
+      return values[0].toString(36) + values[1].toString(36);
+    } catch (error) {
+      return Math.random().toString(36).slice(2) + Date.now().toString(36);
+    }
+  }
+
+  function orderForSection(section, seed = state.runSeed) {
+    return seededShuffle(section.options, `${seed}|${section.id}`).map((opt) => opt.id);
+  }
+
+  function freshSeed(prevSeed) {
+    for (let tries = 0; tries < 120; tries += 1) {
+      const candidate = randomSeed();
+      if (!prevSeed) return candidate;
+      if (candidate === prevSeed) continue;
+      const sameSomewhere = D.SECTIONS.some((section) => {
+        const a = seededShuffle(section.options, `${candidate}|${section.id}`).map((o) => o.id).join(",");
+        const b = seededShuffle(section.options, `${prevSeed}|${section.id}`).map((o) => o.id).join(",");
+        return a === b;
+      });
+      if (!sameSomewhere) return candidate;
+    }
+    return randomSeed() + "-" + Date.now().toString(36);
+  }
+
+  function sectionById(id) {
+    return D.SECTIONS.find((section) => section.id === Number(id)) || null;
+  }
+
+  function optionById(section, id) {
+    return section ? section.options.find((opt) => opt.id === id) || null : null;
+  }
+
+  function predictionById(id) {
+    return D.PREDICTIONS.find((p) => p.id === id) || null;
+  }
+
+  function predictionText(pred) {
+    if (!pred) return "";
+    return state.level === 1 ? pred.short || pred.card : pred.card;
+  }
+
+  function simEventsForLevel(level) {
+    return D.SIM_EVENTS.filter((event) => event.minLevel <= level);
+  }
+
+  function variantIndex(option) {
+    const arr = option.texts[state.level] || option.texts[1];
+    const base = hashString(option.id) % arr.length;
+    return (base + Math.max(0, state.attempt - 1)) % arr.length;
+  }
+
+  function optionText(option) {
+    const arr = option.texts[state.level] || option.texts[1];
+    return arr[variantIndex(option) % arr.length];
+  }
+
+  function outcomeText(option, level = state.level) {
+    return (option.outcome && (option.outcome[level] || option.outcome[1])) || "";
+  }
+
+  function helpText(option, level = state.level) {
+    return (option.help && (option.help[level] || option.help[1])) || "";
+  }
+
+  function cleanIds(section, raw) {
+    if (!section || !Array.isArray(raw)) return [];
+    const set = new Set(raw);
+    return section.options.filter((opt) => set.has(opt.id)).map((opt) => opt.id);
+  }
+
+  /* یک بخش فقط وقتی «کامل» است که هر سه انتخاب درستش زده شده باشد و هیچ انتخاب اشتباهی در آن نباشد. */
+  function computeSuccessSections(confirmed) {
+    const out = [];
+    for (const section of D.SECTIONS) {
+      const raw = confirmed && typeof confirmed === "object" ? confirmed[String(section.id)] : null;
+      const set = new Set(Array.isArray(raw) ? raw : []);
+      const allCorrect = section.options.filter((opt) => opt.correct).every((opt) => set.has(opt.id));
+      const noWrong = section.options.filter((opt) => !opt.correct).every((opt) => !set.has(opt.id));
+      if (allCorrect && noWrong) out.push(section.id);
+    }
+    return out;
+  }
+
+  function finalSteps(result) {
+    if (S2 && S2.final && typeof S2.final.buildSteps === "function") return S2.final.buildSteps(result, D.SUCCESS);
+    const steps = [];
+    const groups = result && Array.isArray(result.consequences) ? result.consequences : [];
+    groups.forEach((group, index) => steps.push({ type: "consequence", group, index }));
+    const raw = result && Array.isArray(result.successSections) ? result.successSections : [];
+    raw.forEach((sectionId, index) => {
+      if (D.SUCCESS[sectionId]) steps.push({ type: "success", sectionId, index });
+    });
+    steps.push({ type: "final" });
+    return steps;
+  }
+
+  function registerMissionMeta() {
+    if (!S2 || !S2.missions || typeof S2.missions.register !== "function") return;
+    try {
+      S2.missions.register({
+        id: "m1",
+        built: true,
+        media: Array.isArray(D.MISSION_MEDIA) ? D.MISSION_MEDIA.slice() : [],
+        shapes: "sensor-rule",
+      });
+    } catch (error) {
+      /* ثبت اختیاری است؛ بازی با fallback ادامه می‌دهد */
+    }
+  }
+
+  function warmMissionMedia() {
+    if (!S2 || !S2.media || typeof S2.media.warm !== "function") return;
+    registerMissionMeta();
+    try {
+      const task = S2.media.warm("m1");
+      if (task && typeof task.catch === "function") task.catch(() => {});
+    } catch (error) {
+      /* گرم‌کردن تصاویر اختیاری است */
+    }
+  }
+
+  /* ---------- وضعیت ---------- */
+  function defaultState() {
+    return {
+      version: 2,
+      started: false,
+      completed: false,
+      completedAt: null,
+      level: 1,
+      attempt: 0,
+      failedAttempts: 0,
+      step: 1,
+      phase: "intro",
+      confirmed: {},
+      draft: [],
+      simIndex: 0,
+      prediction: [],
+      lastResult: null,
+      finalStep: 0,
+      badges: { builder: false, safety: false, uncertain: false },
+      runSeed: "",
+    };
+  }
+
+  function normalizeMistake(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const consequenceId = parseInt(raw.consequenceId, 10);
+    if (!D.CONSEQUENCES[consequenceId]) return null;
+    const kind = ["wrong", "missed", "maintenance"].indexOf(raw.kind) !== -1 ? raw.kind : "wrong";
+    return {
+      kind,
+      sectionId: clamp(parseInt(raw.sectionId, 10) || 1, 1, TOTAL_SECTIONS),
+      optionId: typeof raw.optionId === "string" ? raw.optionId.slice(0, 80) : "",
+      consequenceId,
+      label: typeof raw.label === "string" ? raw.label.slice(0, 500) : "",
+      outcome: typeof raw.outcome === "string" ? raw.outcome.slice(0, 800) : "",
+    };
+  }
+
+  function normalizeLastResult(raw) {
+    if (!raw || typeof raw !== "object" || typeof raw.success !== "boolean") return null;
+    const groups = [];
+    if (Array.isArray(raw.consequences)) {
+      for (const group of raw.consequences) {
+        if (!group || typeof group !== "object") continue;
+        const consequenceId = parseInt(group.consequenceId, 10);
+        if (!D.CONSEQUENCES[consequenceId] || !Array.isArray(group.mistakes)) continue;
+        const mistakes = group.mistakes.map(normalizeMistake).filter(Boolean);
+        if (mistakes.length) groups.push({ consequenceId, mistakes });
+      }
+    }
+    const prediction = Array.isArray(raw.prediction)
+      ? D.PREDICTIONS.filter((p) => raw.prediction.indexOf(p.id) !== -1).map((p) => p.id)
+      : [];
+    const chaos = ["single", "multiple", "danger", "success"].indexOf(raw.chaos) !== -1
+      ? raw.chaos
+      : raw.success
+        ? "success"
+        : "single";
+    return {
+      success: raw.success,
+      chaos,
+      consequences: groups,
+      mistakes: groups.reduce((all, group) => all.concat(group.mistakes), []),
+      coinsLeft: Math.max(0, parseInt(raw.coinsLeft, 10) || 0),
+      energyLeft: Math.max(0, parseInt(raw.energyLeft, 10) || 0),
+      spentCoins: clamp(parseInt(raw.spentCoins, 10) || 0, 0, TOTAL_COINS),
+      spentEnergy: clamp(parseInt(raw.spentEnergy, 10) || 0, 0, TOTAL_ENERGY),
+      prediction,
+      attempt: Math.max(1, parseInt(raw.attempt, 10) || 1),
+      level: raw.level === 2 ? 2 : 1,
+    };
+  }
+
+  function loadState() {
+    const base = defaultState();
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return base;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || parsed.version !== 2) return base;
+      const out = { ...base, badges: { ...base.badges }, confirmed: {} };
+      out.started = !!parsed.started;
+      out.completed = !!parsed.completed;
+      out.completedAt = typeof parsed.completedAt === "string" ? parsed.completedAt : null;
+      out.level = parsed.level === 2 ? 2 : 1;
+      out.attempt = Math.max(0, parseInt(parsed.attempt, 10) || 0);
+      out.failedAttempts = Math.max(0, parseInt(parsed.failedAttempts, 10) || 0);
+      out.step = clamp(parseInt(parsed.step, 10) || 1, 1, TOTAL_SECTIONS);
+      out.phase = PHASES.indexOf(parsed.phase) !== -1 ? parsed.phase : "intro";
+      out.runSeed = typeof parsed.runSeed === "string" && parsed.runSeed.length <= 120 ? parsed.runSeed : "";
+      if (parsed.confirmed && typeof parsed.confirmed === "object") {
+        for (const section of D.SECTIONS) {
+          const ids = parsed.confirmed[String(section.id)];
+          if (Array.isArray(ids)) out.confirmed[String(section.id)] = cleanIds(section, ids);
+        }
+      }
+      const currentSection = sectionById(out.step);
+      out.draft = currentSection ? cleanIds(currentSection, parsed.draft) : [];
+      const events = simEventsForLevel(out.level);
+      out.simIndex = clamp(parseInt(parsed.simIndex, 10) || 0, 0, events.length - 1);
+      out.prediction = Array.isArray(parsed.prediction)
+        ? D.PREDICTIONS.filter((p) => parsed.prediction.indexOf(p.id) !== -1).map((p) => p.id)
+        : [];
+      out.finalStep = Math.max(0, parseInt(parsed.finalStep, 10) || 0);
+      out.badges = {
+        builder: !!(parsed.badges && parsed.badges.builder),
+        safety: !!(parsed.badges && parsed.badges.safety),
+        uncertain: !!(parsed.badges && parsed.badges.uncertain),
+      };
+      out.lastResult = normalizeLastResult(parsed.lastResult);
+      if (out.lastResult) {
+        const rawSuccess = parsed.lastResult && Array.isArray(parsed.lastResult.successSections)
+          ? parsed.lastResult.successSections.map((id) => parseInt(id, 10)).filter((id) => Number.isFinite(id))
+          : null;
+        if (rawSuccess) {
+          out.lastResult.successSections = D.SECTIONS.filter((section) => rawSuccess.indexOf(section.id) !== -1).map((section) => section.id);
+        } else {
+          out.lastResult.successSections = computeSuccessSections(out.confirmed);
+          if (out.lastResult.success && out.lastResult.successSections.length === 0) {
+            out.lastResult.successSections = D.SECTIONS.map((section) => section.id);
+          }
+        }
+      }
+      if (!out.started && out.phase !== "intro") {
+        out.phase = "intro";
+        out.step = 1;
+        out.draft = [];
+      }
+      if (out.phase === "section" && out.confirmed[String(out.step)]) {
+        /* اگر بخش فعلی از قبل تأیید شده، به صفحهٔ بعدی برو */
+        if (out.step < 6) out.step += 1;
+        else if (out.step === 6) out.phase = "simulator";
+        else out.phase = "prediction";
+        out.draft = [];
+      }
+      if (out.phase === "simulator") {
+        const simEvents = simEventsForLevel(out.level);
+        out.simIndex = clamp(out.simIndex, 0, simEvents.length - 1);
+        out.draft = [];
+      }
+      if (out.phase === "prediction") {
+        out.step = 7;
+        out.draft = [];
+      }
+      if (out.phase === "final") {
+        if (!out.lastResult) {
+          out.phase = out.completed ? "intro" : "section";
+          out.step = TOTAL_SECTIONS;
+          out.draft = [];
+          out.finalStep = 0;
+        } else {
+          const steps = finalSteps(out.lastResult);
+          out.finalStep = clamp(out.finalStep, 0, steps.length - 1);
+        }
+      }
+      if (out.phase === "intro") {
+        out.step = 1;
+        out.draft = [];
+        out.simIndex = 0;
+        out.finalStep = 0;
+        out.prediction = [];
+      }
+      return out;
+    } catch (error) {
+      storageOk = false;
+      return base;
+    }
+  }
+
+  let state = loadState();
+
+  function saveState(announce = false) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      storageOk = true;
+    } catch (error) {
+      storageOk = false;
+    }
+    updateChrome();
+    if (announce && liveStatus) {
+      liveStatus.textContent = "پیشرفت مأموریت ذخیره شد.";
+    }
+  }
+
+  function updateChrome() {
+    const offlineTag = document.getElementById("offlineTag");
+    if (offlineTag) offlineTag.hidden = navigator.onLine !== false;
+    const note = document.getElementById("storageNote");
+    if (note) {
+      note.textContent = storageOk
+        ? "ذخیرهٔ خودکار مأموریت روی همین دستگاه روشن است."
+        : "ذخیرهٔ خودکار در این مرورگر ممکن نیست؛ تا وقتی این صفحه باز است می‌توانی ادامه بدهی.";
+    }
+  }
+
+  function remainingBefore(step) {
+    const spent = { coins: 0, energy: 0 };
+    for (const section of D.SECTIONS) {
+      if (section.id >= step) continue;
+      const ids = state.confirmed[String(section.id)] || [];
+      const cost = costOfIds(section, ids);
+      spent.coins += cost.coins;
+      spent.energy += cost.energy;
+    }
+    return { coins: TOTAL_COINS - spent.coins, energy: TOTAL_ENERGY - spent.energy };
+  }
+
+  function spentAll() {
+    const spent = { coins: 0, energy: 0 };
+    for (const section of D.SECTIONS) {
+      const ids = state.confirmed[String(section.id)] || [];
+      const cost = costOfIds(section, ids);
+      spent.coins += cost.coins;
+      spent.energy += cost.energy;
+    }
+    return spent;
+  }
+
+  function costOfIds(section, ids) {
+    const set = new Set(ids || []);
+    const cost = { coins: 0, energy: 0 };
+    if (!section) return cost;
+    for (const opt of section.options) {
+      if (!set.has(opt.id)) continue;
+      cost.coins += opt.cost[0];
+      cost.energy += opt.cost[1];
+    }
+    return cost;
+  }
+
+  function draftCost(section) {
+    return costOfIds(section, state.draft);
+  }
+
+  function isDraftOverBudget(section) {
+    if (!section) return false;
+    const rem = remainingBefore(section.id);
+    const draft = draftCost(section);
+    return draft.coins > rem.coins || draft.energy > rem.energy;
+  }
+
+  /* ---------- خواندن صوتی ---------- */
+  function setSpeechStatus(text) {
+    const el = document.getElementById("speechStatus");
+    if (el) el.textContent = text || "";
+  }
+
+  function updateSpeechUI(active) {
+    speechActive = !!active;
+    const btn = document.querySelector('[data-action="speak"]');
+    const label = document.getElementById("speakLabel");
+    if (!btn || !label) return;
+    label.textContent = active ? "توقف خواندن صوتی" : btn.dataset.speakIdle || "خواندن صوتی";
+    btn.setAttribute("aria-label", active ? "توقف خواندن صوتی" : btn.dataset.speakIdle || "خواندن صوتی");
+  }
+
+  function stopSpeech() {
+    speechRun += 1;
+    try {
+      if (window.speechSynthesis && typeof window.speechSynthesis.cancel === "function") window.speechSynthesis.cancel();
+    } catch (error) {
+      /* نادیده بگیر */
+    }
+    updateSpeechUI(false);
+    setSpeechStatus("");
+  }
+
+  function costSpeech(opt) {
+    return `${fa(opt.cost[0])} سکه و ${fa(opt.cost[1])} واحد انرژی`;
+  }
+
+  function buildSpeechText() {
+    if (state.phase === "section") {
+      const section = sectionById(state.step);
+      if (!section) return "";
+      const order = orderForSection(section);
+      const options = order.map((id) => optionById(section, id)).filter(Boolean);
+      const parts = [`بخش ${fa(section.id)} از ${fa(TOTAL_SECTIONS)}. ${section.title}.`, section.scene, `پرسش: ${section.question}`, "گزینه‌ها:"];
+      options.forEach((opt, i) => {
+        parts.push(`گزینه ${fa(i + 1)}: ${optionText(opt)} هزینه: ${costSpeech(opt)}.`);
+      });
+      parts.push("هزینه‌ها را بسنج، گزینه‌هایت را انتخاب کن و بعد دکمهٔ تأیید را بزن.");
+      return parts.join(" ");
+    }
+    if (state.phase === "simulator") {
+      const events = simEventsForLevel(state.level);
+      const ev = events[clamp(state.simIndex, 0, events.length - 1)];
+      if (!ev) return "";
+      return `شبیه‌ساز خنثی. رویداد ${fa(events.indexOf(ev) + 1)} از ${fa(events.length)}: ${ev.title}. ${ev.text} مَش ربات می‌پرسد: ${MASH_QUESTION_SIM}`;
+    }
+    if (state.phase === "prediction") {
+      const parts = ["پیش از نتیجه، مَش ربات می‌پرسد: فکر می‌کنی برج تو کجا بیشتر ممکن است اشتباه کند؟", "گزینه‌ها:"];
+      D.PREDICTIONS.forEach((p, i) => parts.push(`گزینه ${fa(i + 1)}: ${predictionText(p)}.`));
+      parts.push("یک یا چند مورد را انتخاب کن و بعد پیش‌بینی را ثبت کن.");
+      return parts.join(" ");
+    }
+    return "";
+  }
+
+  function speakCurrent() {
+    if (speechActive) {
+      stopSpeech();
+      return;
+    }
+    const text = buildSpeechText();
+    if (!text) return;
+    const synth = window.speechSynthesis;
+    if (!synth || typeof window.SpeechSynthesisUtterance !== "function") {
+      setSpeechStatus("خواندن صوتی در این مرورگر پشتیبانی نمی‌شود.");
+      updateSpeechUI(false);
+      return;
+    }
+    try {
+      synth.cancel();
+      const run = ++speechRun;
+      const utterance = new window.SpeechSynthesisUtterance(text);
+      utterance.lang = "fa-IR";
+      utterance.rate = state.level === 1 ? 0.88 : 0.95;
+      utterance.pitch = 1;
+      try {
+        const voices = typeof synth.getVoices === "function" ? synth.getVoices() : [];
+        const faVoice = voices.find((v) => /^fa/i.test(v.lang || ""));
+        if (faVoice) utterance.voice = faVoice;
+      } catch (error) {
+        /* بدون انتخاب صدا ادامه بده */
+      }
+      utterance.onstart = () => {
+        if (run !== speechRun) return;
+        setSpeechStatus("در حال خواندن…");
+        updateSpeechUI(true);
+      };
+      utterance.onend = () => {
+        if (run !== speechRun) return;
+        updateSpeechUI(false);
+        setSpeechStatus("");
+      };
+      utterance.onerror = () => {
+        if (run !== speechRun) return;
+        updateSpeechUI(false);
+        setSpeechStatus("خواندن صوتی در این مرورگر در دسترس نیست.");
+      };
+      updateSpeechUI(true);
+      setSpeechStatus("در حال خواندن…");
+      synth.speak(utterance);
+    } catch (error) {
+      updateSpeechUI(false);
+      setSpeechStatus("خواندن صوتی در این مرورگر در دسترس نیست.");
+    }
+  }
+
+  /* ---------- قطعه‌های مشترک رابط ---------- */
+  function stepTrackHTML(current, mode = "section") {
+    const items = D.SECTIONS.map((section) => {
+      let cls = "";
+      if (mode === "all-done" || section.id < current) cls = "is-done";
+      else if (section.id === current) cls = "is-current";
+      const dot = cls === "is-done" ? "✓" : fa(section.id);
+      const stateText = cls === "is-done" ? "تأییدشده" : cls === "is-current" ? "بخش فعلی" : "بعدی";
+      return `<li class="step-track__item ${cls}" ${cls === "is-current" ? 'aria-current="step"' : ""} aria-label="بخش ${fa(section.id)}: ${esc(section.short)}، ${stateText}"><span class="step-dot" aria-hidden="true">${dot}</span></li>`;
+    }).join("");
+    return `<ol class="step-track" aria-label="پیشرفت هفت بخش مأموریت">${items}</ol>`;
+  }
+
+  function guideHTML() {
+    return `<div class="mash-guide" role="note">
+      <img class="avatar avatar--mash" src="${ASSETS.mash}" alt="" aria-hidden="true" />
+      <div>
+        <b>سؤال راهنما از مَش ربات</b>
+        <p>«کدام شهروند ربات در شهر تو بیشتر در خطر بود؟»</p>
+        <span>این سؤال جواب آماده نمی‌دهد؛ فقط برای فکرکردن است.</span>
+      </div>
+    </div>`;
+  }
+
+  function parentNoteHTML() {
+    return `<details class="parent-note">
+      <summary>نکتهٔ والدین</summary>
+      <p>در این مأموریت فرزند شما با نقش سنسورها، تبدیل داده به تصمیم، خطای سامانه، حریم خصوصی، دسترس‌پذیری و تصمیم‌گیری هنگام تردید آشنا می‌شود. هدف این است که بدون راهنمای وسط مأموریت فکر کند و از پیامدها یاد بگیرد؛ تکرار تلاش بخشی از یادگیری است و تعداد تلاش‌ها رتبه‌بندی یا باعث کم‌شدن نشان نمی‌شود. همهٔ اهالی شهر ربات‌اند و همراه روبو، مَش ربات است.</p>
+    </details>`;
+  }
+
+  function partnerRowHTML() {
+    return `<div class="partner-row">
+      <div class="partner-chip partner-chip--robo">
+        <img class="avatar avatar--robo" src="${ASSETS.robo}" alt="روبوی روشن و درخشان" width="1152" height="2048" decoding="async" />
+        <div><b>روبو</b><span>روشن و درخشان؛ آمادهٔ ساختن</span></div>
+      </div>
+      <div class="partner-chip partner-chip--mash">
+        <img class="avatar avatar--mash" src="${ASSETS.mash}" alt="مَش ربات؛ ربات پیر با ریش سفید و آچار" width="1024" height="1280" decoding="async" />
+        <div><b>مَش ربات</b><span>همراه و راهنمای تو</span></div>
+      </div>
+    </div>`;
+  }
+
+  function optionMarkHTML(selected) {
+    return `<span class="option-mark__icon" aria-hidden="true">${selected ? "✓" : "○"}</span><span>${selected ? "انتخاب شد" : "انتخاب"}</span>`;
+  }
+
+  function costBadgesHTML(opt) {
+    return `<span class="cost-badges">
+      <span class="cost-badge"><span aria-hidden="true">🪙</span> ${fa(opt.cost[0])} سکه</span>
+      <span class="cost-badge"><span aria-hidden="true">⚡</span> ${fa(opt.cost[1])} انرژی</span>
+    </span>`;
+  }
+
+  function optionsGridHTML(section, options, selectedSet) {
+    const cards = options.map((opt) => {
+      const selected = selectedSet.has(opt.id);
+      const text = optionText(opt);
+      return `<button type="button" class="option-card${selected ? " is-selected" : ""}" data-action="toggle-option" data-option-id="${esc(opt.id)}" aria-pressed="${selected ? "true" : "false"}">
+        <span class="option-icon" aria-hidden="true">${opt.icon}</span>
+        <span class="option-body">
+          <span class="option-text">${esc(text)}</span>
+          <span class="option-foot">
+            ${costBadgesHTML(opt)}
+            <span class="option-mark">${optionMarkHTML(selected)}</span>
+          </span>
+        </span>
+      </button>`;
+    }).join("");
+    return `<div class="options-grid" role="group" aria-labelledby="questionTitle">${cards}</div>`;
+  }
+
+  /* ---------- نقشهٔ بخش ۴ ---------- */
+  function renderMapHTML(selectedSet) {
+    const marks = [];
+    const mark = (cls, icon, text) =>
+      `<span class="map-mark map-mark--${cls}" aria-hidden="true"><span class="map-mark__pin">${icon}</span><span>${esc(text)}</span></span>`;
+    if (selectedSet.has("m1-roof")) marks.push(mark("roof", "📡", "سنسور روی سقف"));
+    if (selectedSet.has("m2-both-entrances")) {
+      marks.push(mark("entrance-a", "📡", "ورودی ۱"));
+      marks.push(mark("entrance-b", "📡", "ورودی ۲"));
+    }
+    if (selectedSet.has("m3-tower-door")) marks.push(mark("door", "📡", "سنسور کنار در"));
+    if (selectedSet.has("m4-under-shadow")) marks.push(mark("shadow", "📡", "دید زیر سایه"));
+    if (selectedSet.has("m5-city-on-day-one")) marks.push(mark("lights", "💡", "روشن برای کل شهر"));
+    if (selectedSet.has("m6-prototype-test")) marks.push(mark("testing", "🧪", "آزمایش نمونهٔ اول"));
+
+    const names = [];
+    if (selectedSet.has("m1-roof")) names.push("سنسور روی سقف");
+    if (selectedSet.has("m2-both-entrances")) names.push("پوشش دو ورودی");
+    if (selectedSet.has("m3-tower-door")) names.push("سنسور کنار در برج");
+    if (selectedSet.has("m4-under-shadow")) names.push("دید زیر سایهٔ ساختمان");
+    if (selectedSet.has("m5-city-on-day-one")) names.push("روشن برای کل شهر");
+    if (selectedSet.has("m6-prototype-test")) names.push("آزمایش نمونهٔ اول");
+    const mapLabel = names.length
+      ? `نقشهٔ گذرگاه و برج چشم‌وگوش؛ جای نصب‌ها و آزمایش‌های انتخاب‌شده: ${names.join("، ")}`
+      : "نقشهٔ گذرگاه و برج چشم‌وگوش؛ هنوز جای نصب یا آزمایشی انتخاب نشده است";
+
+    const litClass = selectedSet.has("m5-city-on-day-one") ? " is-lit" : "";
+    const testClass = selectedSet.has("m6-prototype-test") ? " is-testing" : "";
+    return `<div class="map-frame">
+      <div class="city-map${litClass}${testClass}" id="cityMap" role="img" aria-label="${esc(mapLabel)}">
+        <svg class="city-map__svg" viewBox="0 0 640 360" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="mapSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#0b1230" />
+              <stop offset="1" stop-color="#182451" />
+            </linearGradient>
+            <linearGradient id="mapTower" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#2d4a8f" />
+              <stop offset="1" stop-color="#16244f" />
+            </linearGradient>
+            <pattern id="mapGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+              <path d="M32 0H0V32" fill="none" stroke="#6b86d9" stroke-opacity=".18" stroke-width="1" />
+            </pattern>
+          </defs>
+          <rect width="640" height="360" fill="url(#mapSky)" />
+          <rect width="640" height="360" fill="url(#mapGrid)" />
+          <g class="map-buildings">
+            <rect x="18" y="152" width="132" height="112" rx="10" />
+            <rect x="44" y="180" width="20" height="22" rx="3" />
+            <rect x="82" y="180" width="20" height="22" rx="3" />
+            <rect x="44" y="220" width="20" height="22" rx="3" />
+            <rect x="82" y="220" width="20" height="22" rx="3" />
+            <rect x="492" y="128" width="130" height="136" rx="10" />
+            <rect x="520" y="158" width="20" height="22" rx="3" />
+            <rect x="558" y="158" width="20" height="22" rx="3" />
+            <rect x="520" y="198" width="20" height="22" rx="3" />
+            <rect x="558" y="198" width="20" height="22" rx="3" />
+          </g>
+          <path class="map-shadow-zone" d="M492 264 L622 264 L640 300 L470 300 Z" />
+          <rect x="0" y="282" width="640" height="78" class="map-road" />
+          <path d="M0 318 H640" class="map-road-line" />
+          <g class="map-crossing">
+            <rect x="292" y="288" width="56" height="6" rx="3" />
+            <rect x="292" y="301" width="56" height="6" rx="3" />
+            <rect x="292" y="314" width="56" height="6" rx="3" />
+            <rect x="292" y="327" width="56" height="6" rx="3" />
+            <rect x="292" y="340" width="56" height="6" rx="3" />
+          </g>
+          <g class="map-lamps">
+            <circle cx="72" cy="286" r="6" /><circle cx="176" cy="286" r="6" />
+            <circle cx="248" cy="286" r="6" /><circle cx="392" cy="286" r="6" />
+            <circle cx="464" cy="286" r="6" /><circle cx="568" cy="286" r="6" />
+          </g>
+          <g class="map-tower">
+            <rect x="270" y="96" width="100" height="150" rx="14" />
+            <path d="M256 100 L320 52 L384 100 Z" />
+            <circle cx="320" cy="130" r="20" class="map-lens" />
+            <circle cx="320" cy="130" r="7" class="map-lens-core" />
+            <rect x="304" y="212" width="32" height="34" rx="6" class="map-door" />
+          </g>
+          <g class="map-labels">
+            <text x="174" y="92">برج چشم‌وگوش</text>
+            <text x="86" y="278">ورودی ۱</text>
+            <text x="554" y="278">ورودی ۲</text>
+            <text x="320" y="354">گذرگاه</text>
+          </g>
+        </svg>
+        <span class="map-weather" aria-hidden="true"><span class="map-rain"></span><span class="map-fog map-fog--a"></span><span class="map-fog map-fog--b"></span></span>
+        ${marks.join("")}
+        ${marks.length === 0 ? '<span class="map-empty" aria-hidden="true">هنوز چیزی روی نقشه گذاشته نشده است</span>' : ""}
+      </div>
+      <p class="map-caption">${marks.length ? "این نقشه فقط جای نصب‌ها و آزمایش‌های انتخاب‌شدهٔ تو را نشان می‌دهد." : "با انتخاب گزینه‌ها، جای نصب و آزمایش آن‌ها همین‌جا روی نقشه دیده می‌شود."}</p>
+    </div>`;
+  }
+
+  /* ---------- پنل بودجه ---------- */
+  function pipsHTML(total, filled, kind) {
+    let html = "";
+    for (let i = 0; i < total; i += 1) {
+      html += `<span class="pip${i < filled ? " is-filled" : ""}" aria-hidden="true"></span>`;
+    }
+    return `<span class="budget-pips budget-pips--${kind}" aria-hidden="true">${html}</span>`;
+  }
+
+  function budgetInnerHTML() {
+    const section = sectionById(state.step);
+    if (!section) return "";
+    const prior = remainingBefore(section.id);
+    const draft = draftCost(section);
+    const coinsAfter = prior.coins - draft.coins;
+    const energyAfter = prior.energy - draft.energy;
+    const coinsOver = Math.max(0, -coinsAfter);
+    const energyOver = Math.max(0, -energyAfter);
+    const coinFilled = Math.max(0, Math.min(TOTAL_COINS, coinsAfter));
+    const energyFilled = Math.max(0, Math.min(TOTAL_ENERGY, energyAfter));
+    let warning = "";
+    if (coinsOver > 0 || energyOver > 0) {
+      if (coinsOver > 0 && energyOver > 0) {
+        warning = "هزینهٔ انتخاب‌های فعلی هم از سکهٔ ساخت و هم از انرژی شهر بیشتر است. برای فعال‌شدن دکمهٔ تأیید، چند گزینه را کم کن.";
+      } else if (coinsOver > 0) {
+        warning = `هزینهٔ انتخاب‌های فعلی ${fa(coinsOver)} سکه از بودجهٔ ساخت بیشتر است. برای فعال‌شدن دکمهٔ تأیید، چند گزینه را کم کن.`;
+      } else {
+        warning = `هزینهٔ انتخاب‌های فعلی ${fa(energyOver)} واحد از انرژی شهر بیشتر است. برای فعال‌شدن دکمهٔ تأیید، چند گزینه را کم کن.`;
+      }
+      warning += " این پیام فقط قانون بودجه است و دربارهٔ درست یا غلط بودن انتخاب‌ها چیزی نمی‌گوید.";
+    }
+    return `<div class="budget-grid">
+        <div class="budget-item budget-item--coins${coinsOver > 0 ? " is-over" : ""}">
+          <div class="budget-head">
+            <span class="budget-label"><span aria-hidden="true">🪙</span> سکهٔ ساخت</span>
+            <b>${coinsOver > 0 ? `کمبود ${fa(coinsOver)} سکه` : `${fa(coinsAfter)} از ${fa(TOTAL_COINS)} باقی می‌ماند`}</b>
+          </div>
+          ${pipsHTML(TOTAL_COINS, coinFilled, "coins")}
+          <span class="budget-meta">هزینهٔ انتخاب‌های فعلی این بخش: ${fa(draft.coins)} سکه</span>
+        </div>
+        <div class="budget-item budget-item--energy${energyOver > 0 ? " is-over" : ""}">
+          <div class="budget-head">
+            <span class="budget-label"><span aria-hidden="true">⚡</span> انرژی شهر</span>
+            <b>${energyOver > 0 ? `کمبود ${fa(energyOver)} واحد` : `${fa(energyAfter)} از ${fa(TOTAL_ENERGY)} باقی می‌ماند`}</b>
+          </div>
+          ${pipsHTML(TOTAL_ENERGY, energyFilled, "energy")}
+          <span class="budget-meta">هزینهٔ انتخاب‌های فعلی این بخش: ${fa(draft.energy)} واحد</span>
+        </div>
+      </div>
+      ${warning ? `<p class="budget-warning" role="status">${esc(warning)}</p>` : `<p class="budget-summary">هزینهٔ انتخاب‌های این بخش: ${fa(draft.coins)} سکه و ${fa(draft.energy)} انرژی. ${state.draft.length === 0 ? "می‌توانی چند گزینه انتخاب کنی یا بدون انتخاب هم تأیید کنی." : "با تأیید، همین مقدار از بودجه و انرژی کم می‌شود."}</p>`}`;
+  }
+
+  function updateBudgetUI() {
+    const panel = document.getElementById("budgetInner");
+    if (panel) panel.innerHTML = budgetInnerHTML();
+    const section = sectionById(state.step);
+    const over = isDraftOverBudget(section);
+    const btn = document.getElementById("confirmBtn");
+    if (btn) {
+      btn.disabled = over;
+      btn.setAttribute("aria-disabled", over ? "true" : "false");
+    }
+    const note = document.getElementById("confirmNote");
+    if (note) {
+      note.textContent = over
+        ? "تأیید ممکن نیست؛ ابتدا هزینهٔ انتخاب‌ها را کم کن."
+        : "پس از تأیید، انتخاب‌های این بخش ثابت می‌مانند.";
+      note.classList.toggle("is-warning", over);
+    }
+  }
+
+  function confirmLabel(step) {
+    if (step === 6) return "تأیید برنامهٔ آزمایش و دیدن شبیه‌ساز";
+    if (step === 7) return "تأیید این بخش و رفتن به پیش‌بینی";
+    return "تأیید انتخاب‌های این بخش و ادامه";
+  }
+
+  /* ---------- صفحه‌ها ---------- */
+  function renderIntro() {
+    const levelCards = [1, 2].map((lvl) => {
+      const info = D.LEVELS[lvl];
+      const picked = state.level === lvl;
+      return `<label class="level-option${picked ? " is-picked" : ""}">
+        <input type="radio" name="mission-level" value="${lvl}" ${picked ? "checked" : ""} />
+        <span class="level-option__body">
+          <strong>${esc(info.title)} · ${esc(info.ages)}</strong>
+          <span>${esc(info.note)}</span>
+        </span>
+      </label>`;
+    }).join("");
+    return `<section class="screen screen--intro" aria-labelledby="introTitle">
+      <p class="eyebrow">فصل دوم · شهر سازنده‌ها · مأموریت اول</p>
+      <h1 id="introTitle" data-autofocus>برج چشم‌وگوش شهر</h1>
+      <p class="lead">شهر سازنده‌ها در مه و تاریکی فرو رفته و برج چشم‌وگوش خاموش است. روبو روشن و درخشان است و مَش ربات همراه توست. با طراحی، آزمایش و نگهداری برج، گذرگاه شهروندان ربات را امن کن و شهر را دوباره بیدار کن.</p>
+      <figure class="hero-city">
+        <img src="${ASSETS.darkCity}" alt="شهر ربات‌های سازنده در مه و تاریکی؛ برج چشم‌وگوش خاموش است و روبوی روشن و درخشان و مَش ربات در آغاز شهر ایستاده‌اند." width="2048" height="1152" decoding="async" />
+        <span class="fog fog--a" aria-hidden="true"></span>
+        <span class="fog fog--b" aria-hidden="true"></span>
+        <figcaption><span class="lit-star" aria-hidden="true">✦</span> شهر خاموش، تاریک و مه‌آلود است؛ روبو روشن و درخشان است و مَش ربات همراه اوست.</figcaption>
+      </figure>
+      ${partnerRowHTML()}
+      ${state.completed ? '<p class="notice notice--done"><span aria-hidden="true">✦</span> شهر را قبلاً روشن کرده‌ای. می‌توانی سطح را عوض کنی و مأموریت را از اول انجام بدهی.</p>' : ""}
+      ${state.failedAttempts >= 2 ? guideHTML() : ""}
+      <div class="brief-grid">
+        <div class="brief-card"><b>۷ بخش</b><span>از شهروندان ربات تا نگهداری برج</span></div>
+        <div class="brief-card"><b>${fa(TOTAL_COINS)} سکه</b><span>بودجهٔ ساخت برای همهٔ مأموریت</span></div>
+        <div class="brief-card"><b>${fa(TOTAL_ENERGY)} انرژی</b><span>انرژی شهر برای همهٔ مأموریت</span></div>
+        <div class="brief-card"><b>۶ گزینه</b><span>در هر بخش، با هزینهٔ نوشته‌شده</span></div>
+      </div>
+      <div class="rules-card">
+        <h2>قانون‌های مأموریت</h2>
+        <ul>
+          <li>در هر بخش شش گزینه داری؛ می‌توانی چند گزینه انتخاب کنی یا هیچ گزینه‌ای انتخاب نکنی.</li>
+          <li>هزینهٔ هر گزینه روی کارتش نوشته شده است. اگر هزینهٔ انتخاب‌ها از بودجه یا انرژی بیشتر شود، دکمهٔ تأیید فعال نمی‌شود.</li>
+          <li>تا وقتی دکمهٔ تأیید را نزنی می‌توانی انتخاب‌های همان بخش را عوض کنی؛ بعد از تأیید، آن بخش ثابت می‌ماند.</li>
+          <li>وسط مأموریت دربارهٔ درست یا غلط بودن انتخاب‌ها پیامی نمی‌بینی. نتیجه و پیامد هر انتخاب را در مرحلهٔ آخر می‌بینی.</li>
+          <li>اگر اشتباهی باشد، شهر آشفته می‌شود و مأموریت از اول شروع می‌شود؛ جای گزینه‌ها و متن آن‌ها در تلاش بعدی کمی عوض می‌شود.</li>
+          <li>موفقیت کامل یعنی در همهٔ هفت بخش، نیازهای مهم بدون اشتباه دیده شوند.</li>
+        </ul>
+      </div>
+      <fieldset class="level-pick">
+        <legend>سطح مأموریت را انتخاب کن</legend>
+        <div class="level-options">${levelCards}</div>
+      </fieldset>
+      <button type="button" class="btn btn--primary btn--block btn--lg" data-action="start-run">${state.completed ? "شروع دوبارهٔ مأموریت" : "شروع مأموریت"}</button>
+      ${parentNoteHTML()}
+    </section>`;
+  }
+
+  function renderSection() {
+    const section = sectionById(state.step);
+    if (!section) return renderIntro();
+    const selectedSet = new Set(state.draft);
+    const options = orderForSection(section).map((id) => optionById(section, id)).filter(Boolean);
+    const isPlacement = section.id === 4;
+    const optionsBlock = `<div class="options-col">${optionsGridHTML(section, options, selectedSet)}</div>`;
+    const mapBlock = isPlacement ? `<div class="map-col" id="mapWrap">${renderMapHTML(selectedSet)}</div>` : "";
+    const layout = isPlacement ? `<div class="map-layout">${mapBlock}${optionsBlock}</div>` : optionsBlock;
+    return `<section class="screen screen--section" aria-labelledby="screenTitle">
+      ${stepTrackHTML(state.step)}
+      <p class="eyebrow">بخش ${fa(section.id)} از ${fa(TOTAL_SECTIONS)} · ${esc(section.short)}</p>
+      <h2 id="screenTitle" data-autofocus>${esc(section.title)}</h2>
+      <div class="scene-block">
+        <figure class="scene-figure">
+          <img src="${esc(section.sceneImg)}" alt="${esc(section.sceneAlt)}" width="2048" height="1152" decoding="async" />
+          <figcaption>${esc(section.sceneCaption)}</figcaption>
+        </figure>
+        <div class="mash-say">
+          <img class="avatar avatar--mash" src="${ASSETS.mash}" alt="" aria-hidden="true" />
+          <div><b>مَش ربات</b><p>${esc(section.scene)}</p></div>
+        </div>
+      </div>
+      ${state.failedAttempts >= 2 && section.id === 1 ? guideHTML() : ""}
+      <section class="budget-panel" aria-label="بودجه و انرژی">
+        <div id="budgetInner">${budgetInnerHTML()}</div>
+      </section>
+      <div class="question-card">
+        <div class="question-card__head">
+          <span class="kicker">پرسش این بخش</span>
+          <button type="button" class="btn btn--ghost btn--sm speak-btn" data-action="speak" data-speak-idle="خواندن پرسش و گزینه‌ها" aria-label="خواندن پرسش و گزینه‌ها"><span aria-hidden="true">🔊</span> <span id="speakLabel">خواندن پرسش و گزینه‌ها</span></button>
+        </div>
+        <h3 id="questionTitle">${esc(section.question)}</h3>
+        <p class="speech-status" id="speechStatus" role="status" aria-live="polite"></p>
+      </div>
+      ${section.id === 4 ? '<p class="map-hint">با انتخاب هر گزینه، جای آن همان لحظه روی نقشه دیده می‌شود. نقشه فقط انتخاب‌های تو را نشان می‌دهد و دربارهٔ درست یا غلط بودن چیزی نمی‌گوید.</p>' : ""}
+      ${section.id === 6 ? '<p class="neutral-note"><span aria-hidden="true">⚖️</span> شبیه‌ساز خنثی است: رویدادها را می‌بینی، اما تا مرحلهٔ آخر دربارهٔ درست یا غلط بودن چیزی به تو گفته نمی‌شود.</p>' : ""}
+      ${layout}
+      <div class="confirm-area">
+        <p class="confirm-note" id="confirmNote"></p>
+        <button type="button" class="btn btn--primary btn--block btn--lg" id="confirmBtn" data-action="confirm-section" aria-describedby="confirmNote">${esc(confirmLabel(section.id))}</button>
+        <p class="fixed-note"><span aria-hidden="true">🔒</span> پس از تأیید، انتخاب‌های این بخش ثابت می‌مانند و در ادامه قابل اصلاح نیستند.</p>
+      </div>
+    </section>`;
+  }
+
+  function simOverlayHTML(overlays) {
+    const list = overlays || [];
+    const rain = list.indexOf("rain") !== -1;
+    const fog = list.indexOf("fog") !== -1;
+    const crowd = list.indexOf("crowd") !== -1;
+    if (!rain && !fog && !crowd) return "";
+    return `<span class="sim-weather" aria-hidden="true">
+      ${rain ? '<span class="sim-rain"></span>' : ""}
+      ${fog ? '<span class="sim-fog sim-fog--a"></span><span class="sim-fog sim-fog--b"></span>' : ""}
+      ${crowd ? '<span class="sim-crowd"><i>🤖</i><i>🤖</i><i>🤖</i></span>' : ""}
+    </span>`;
+  }
+
+  function renderSimulator() {
+    const events = simEventsForLevel(state.level);
+    const index = clamp(state.simIndex, 0, events.length - 1);
+    const ev = events[index];
+    const isLast = index === events.length - 1;
+    return `<section class="screen screen--sim" aria-labelledby="simTitle">
+      ${stepTrackHTML(6)}
+      <p class="eyebrow">شبیه‌ساز خنثی · رویداد ${fa(index + 1)} از ${fa(events.length)}</p>
+      <h2 id="simTitle" data-autofocus>شبیه‌ساز خنثی</h2>
+      <p class="lead lead--sm">شبیه‌ساز فقط رویداد را نشان می‌دهد و قبل از لحظهٔ نتیجه متوقف می‌شود. هیچ رنگ چراغ، برچسب درست و غلط یا پیامد نهایی اینجا دیده نمی‌شود.</p>
+      <figure class="sim-figure">
+        <img src="${esc(ev.img)}" alt="${esc(ev.alt)}" width="1600" height="900" decoding="async" />
+        ${simOverlayHTML(ev.overlays)}
+        <figcaption>
+          <span class="sim-chip"><span aria-hidden="true">${ev.icon}</span> ${esc(ev.title)}</span>
+          <strong>${esc(ev.text)}</strong>
+        </figcaption>
+      </figure>
+      <div class="mash-question-card">
+        <img class="avatar avatar--mash" src="${ASSETS.mash}" alt="" aria-hidden="true" />
+        <div>
+          <b>مَش ربات می‌پرسد</b>
+          <p class="mash-question">«${MASH_QUESTION_SIM}»</p>
+          <button type="button" class="btn btn--ghost btn--sm speak-btn" data-action="speak" data-speak-idle="خواندن رویداد و پرسش" aria-label="خواندن رویداد و پرسش"><span aria-hidden="true">🔊</span> <span id="speakLabel">خواندن رویداد و پرسش</span></button>
+          <p class="speech-status" id="speechStatus" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="sim-nav">
+        <button type="button" class="btn btn--ghost" data-action="sim-prev" ${index === 0 ? "disabled" : ""}>رویداد قبلی</button>
+        <button type="button" class="btn btn--primary" data-action="sim-next">${isLast ? "ادامه به بخش ۷" : "رویداد بعدی"}</button>
+      </div>
+      <p class="fixed-note">در این مرحله هیچ نتیجه‌ای ثبت یا داوری نمی‌شود؛ فقط رویدادها را می‌بینی و فکر می‌کنی.</p>
+    </section>`;
+  }
+
+  function renderPrediction() {
+    const selectedSet = new Set(state.prediction);
+    const cards = D.PREDICTIONS.map((pred) => {
+      const selected = selectedSet.has(pred.id);
+      return `<button type="button" class="option-card option-card--pred${selected ? " is-selected" : ""}" data-action="toggle-prediction" data-pred-id="${esc(pred.id)}" aria-pressed="${selected ? "true" : "false"}">
+        <span class="option-icon" aria-hidden="true">${pred.icon}</span>
+        <span class="option-body">
+          <span class="option-text">${esc(predictionText(pred))}</span>
+          <span class="option-foot">
+            <span class="option-mark">${optionMarkHTML(selected)}</span>
+          </span>
+        </span>
+      </button>`;
+    }).join("");
+    return `<section class="screen screen--prediction" aria-labelledby="predTitle">
+      ${stepTrackHTML(7, "all-done")}
+      <p class="eyebrow">پیش از نتیجه · همهٔ بخش‌ها تأیید شد</p>
+      <div class="prediction-head">
+        <img class="avatar avatar--mash avatar--lg" src="${ASSETS.mash}" alt="مَش ربات" width="1024" height="1280" decoding="async" />
+        <div>
+          <h2 id="predTitle" data-autofocus>پیش‌بینی کن</h2>
+          <h3 id="predQuestion" class="pred-question">«فکر می‌کنی برج تو کجا بیشتر ممکن است اشتباه کند؟»</h3>
+          <p class="pred-note">یک یا چند مورد را انتخاب کن. این پیش‌بینی نمره یا نتیجهٔ مأموریت را تغییر نمی‌دهد؛ فقط برای فکرکردن است و در پایان نتیجه را با آن مقایسه می‌کنی.</p>
+          <button type="button" class="btn btn--ghost btn--sm speak-btn" data-action="speak" data-speak-idle="خواندن پرسش و گزینه‌ها" aria-label="خواندن پرسش و گزینه‌ها"><span aria-hidden="true">🔊</span> <span id="speakLabel">خواندن پرسش و گزینه‌ها</span></button>
+          <p class="speech-status" id="speechStatus" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <div class="options-grid options-grid--pred" role="group" aria-labelledby="predQuestion">${cards}</div>
+      <div class="confirm-area">
+        <p class="confirm-note" id="predConfirmNote"></p>
+        <button type="button" class="btn btn--primary btn--block btn--lg" id="predConfirmBtn" data-action="confirm-prediction" aria-describedby="predConfirmNote">ثبت پیش‌بینی و دیدن نتیجه</button>
+        <p class="fixed-note">پیش‌بینی جواب مأموریت را لو نمی‌دهد و در پایان فقط برای مقایسه نشان داده می‌شود.</p>
+      </div>
+    </section>`;
+  }
+
+  function updatePredictionConfirmState() {
+    const btn = document.getElementById("predConfirmBtn");
+    const note = document.getElementById("predConfirmNote");
+    const empty = state.prediction.length === 0;
+    if (btn) {
+      btn.disabled = empty;
+      btn.setAttribute("aria-disabled", empty ? "true" : "false");
+    }
+    if (note) {
+      note.textContent = empty
+        ? "دست‌کم یک مورد را انتخاب کن تا بتوانی پیش‌بینی را ثبت کنی."
+        : state.level === 1
+          ? "می‌توانی یک مورد یا چند مورد را انتخاب کنی."
+          : "می‌توانی چند مورد را با هم انتخاب کنی.";
+      note.classList.toggle("is-warning", false);
+    }
+  }
+
+  function predictionCompareHTML(result) {
+    const predicted = (result.prediction || []).map((id) => D.PREDICTION_LABELS[id]).filter(Boolean);
+    const predictedText = predicted.length ? predicted.map((t) => `«${esc(t)}»`).join("، ") : "چیزی انتخاب نکردی.";
+    if (result.success) {
+      return `<section class="prediction-compare" aria-labelledby="predCompareTitle">
+        <h3 id="predCompareTitle">پیش‌بینی تو و نتیجهٔ واقعی</h3>
+        <p><b>پیش‌بینی تو:</b> ${predictedText}</p>
+        <p>چون همهٔ انتخاب‌ها درست بود، در این اجرا ضعف واقعی نداشتیم؛ پیش‌بینی‌ات فقط برای فکرکردن بود و روی نتیجه اثری نداشت. جاهایی که حدس زدی، همان بخش‌هایی هستند که باید در هر طراحی مراقبشان باشی.</p>
+      </section>`;
+    }
+    const actualTags = unique(
+      (result.consequences || []).reduce((all, group) => {
+        const meta = D.CONSEQUENCES[group.consequenceId];
+        return all.concat(meta && meta.tags ? meta.tags : []);
+      }, [])
+    );
+    const actualLabels = actualTags.map((tag) => D.PREDICTION_LABELS[tag]).filter(Boolean);
+    const matchedTags = actualTags.filter((tag) => (result.prediction || []).indexOf(tag) !== -1);
+    const matchedLabels = matchedTags.map((tag) => D.PREDICTION_LABELS[tag]).filter(Boolean);
+    const actualText = actualLabels.length ? actualLabels.map((t) => `«${esc(t)}»`).join("، ") : "ضعف مشخصی ثبت نشد.";
+    const matchText = matchedLabels.length
+      ? `پیش‌بینی‌ات به ${fa(matchedLabels.length)} مورد از ضعف‌های واقعی این اجرا نزدیک بود: ${matchedLabels.map((t) => `«${esc(t)}»`).join("، ")}.`
+      : "پیش‌بینی‌ات در این اجرا با ضعف‌های واقعی هم‌خوان نبود؛ اشکالی ندارد، این بخش فقط برای فکرکردن بود و روی نتیجه اثری نداشت.";
+    return `<section class="prediction-compare" aria-labelledby="predCompareTitle">
+      <h3 id="predCompareTitle">پیش‌بینی تو و نتیجهٔ واقعی</h3>
+      <p><b>پیش‌بینی تو:</b> ${predictedText}</p>
+      <p><b>ضعف‌های واقعی این اجرا:</b> ${actualText}</p>
+      <p>${matchText}</p>
+    </section>`;
+  }
+
+  function explainListHTML() {
+    return D.SECTIONS.map((section) => {
+      const ids = state.confirmed[String(section.id)] || [];
+      const selectedCorrect = section.options.filter((opt) => ids.indexOf(opt.id) !== -1 && opt.correct);
+      const rows = selectedCorrect.map((opt) => `<li class="explain-item">
+          <span class="explain-item__icon" aria-hidden="true">${opt.icon}</span>
+          <div><b>${esc(optionText(opt))}</b><p>${esc(helpText(opt))}</p></div>
+        </li>`).join("");
+      return `<li class="explain-section">
+        <h3><span class="explain-num" aria-hidden="true">${fa(section.id)}</span> ${esc(section.title)}</h3>
+        <ul>${rows}</ul>
+      </li>`;
+    }).join("");
+  }
+
+  function badgesForSuccess() {
+    return [
+      {
+        img: "assets/s2/mission1-step7-presentation-maintenance.webp",
+        alt: "نشان سازندهٔ برج؛ روبو و مَش ربات در شهر روشن کنار برج",
+        name: "نشان سازندهٔ برج",
+        desc: "مأموریت را کامل کردی، برج را روشن کردی و محصول را در کارگاه ذخیره کردی.",
+      },
+      {
+        img: "assets/s2/mission1-step5-safety-privacy.webp",
+        alt: "نشان نگهبان ایمنی؛ روبو و مَش ربات کنار سپر حریم خصوصی",
+        name: "نشان نگهبان ایمنی",
+        desc: "دادهٔ لازم، حریم خصوصی شهروندان ربات و حالت امن موقت را درست انتخاب کردی.",
+      },
+      {
+        img: "assets/s2/mission1-step6-testing-fixing.webp",
+        alt: "نشان مطمئن نیستم؛ روبو و مَش ربات در آزمایش برج روی گذرگاه",
+        name: "نشان «مطمئن نیستم»",
+        desc: "هنگام تردید، حالت امن موقت و نگهبان ربات را انتخاب کردی و حدس قطعی نزدی.",
+      },
+    ];
+  }
+
+  function renderSuccess() {
+    const result = state.lastResult;
+    const spentC = result.spentCoins;
+    const spentE = result.spentEnergy;
+    const badges = badgesForSuccess().map((b) => `<article class="award-badge">
+        <span class="award-badge__img"><img src="${b.img}" alt="${esc(b.alt)}" loading="lazy" decoding="async" /></span>
+        <strong>${esc(b.name)}</strong>
+        <span>${esc(b.desc)}</span>
+      </article>`).join("");
+    return `<section class="screen screen--success" aria-labelledby="finalTitle">
+      <p class="eyebrow">مأموریت کامل شد · پایان موفق</p>
+      <h1 id="finalTitle" data-autofocus>شهر روشن و بیدار شد!</h1>
+      <figure class="outcome-figure outcome-figure--bright">
+        <img src="${ASSETS.brightCity}" alt="${esc(D.CONSEQUENCES[12].alt)}" width="2048" height="1152" decoding="async" />
+      </figure>
+      <p class="lead">برج چشم‌وگوش روشن شد، مه کنار رفت و شهروندان ربات و ربات‌های پیک با آرامش از گذرگاه عبور می‌کنند. روبو و مَش ربات در شهر روشن و بیدار کنار هم ایستاده‌اند.</p>
+      <div class="result-stats">
+        <div class="result-stat"><span>سکهٔ ساخت</span><b>${fa(spentC)} از ${fa(TOTAL_COINS)} مصرف شد</b><small>${fa(result.coinsLeft)} سکه برای نگهداری باقی ماند</small></div>
+        <div class="result-stat"><span>انرژی شهر</span><b>${fa(spentE)} از ${fa(TOTAL_ENERGY)} مصرف شد</b><small>${fa(result.energyLeft)} واحد برای نگهداری باقی ماند</small></div>
+        <div class="result-stat"><span>نتیجه</span><b>بدون اشتباه مهم</b><small>همهٔ نیازهای هفت بخش دیده شدند</small></div>
+      </div>
+      ${predictionCompareHTML(result)}
+      <section class="badges-award" aria-labelledby="badgeTitle">
+        <h2 id="badgeTitle">نشان‌های مأموریت</h2>
+        <div class="badge-grid">${badges}</div>
+      </section>
+      <details class="explain-box" open>
+        <summary>چرا این انتخاب‌ها کمک کرد؟</summary>
+        <ol class="explain-list">${explainListHTML()}</ol>
+      </details>
+      <section class="product-save" aria-labelledby="productTitle">
+        <h2 id="productTitle">محصول در کارگاه ذخیره شد</h2>
+        <div class="product-card">
+          <img src="${ASSETS.brightCity}" alt="برج چشم‌وگوش روشن در شهر بیدار؛ روبو و مَش ربات و شهروندان ربات" loading="lazy" decoding="async" />
+          <div>
+            <strong>${esc(D.PRODUCT.name)}</strong>
+            <span class="saved-tag">ذخیره‌شده در کارگاه فصل دوم</span>
+            <p><b>محدودیت واقعی:</b> ${esc(D.PRODUCT.limitation)}</p>
+            <p><b>قدم بعدی:</b> ${esc(D.PRODUCT.nextStep)}</p>
+          </div>
+        </div>
+      </section>
+      <div class="final-actions">
+        <a class="btn btn--primary btn--block btn--lg" href="index.html#/season/2">بازگشت به خانهٔ فصل دوم</a>
+        <button type="button" class="btn btn--ghost btn--block" data-action="restart-run">شروع دوبارهٔ مأموریت</button>
+        <button type="button" class="btn btn--text" data-action="choose-level">تغییر سطح و شروع از ابتدا</button>
+      </div>
+      ${parentNoteHTML()}
+    </section>`;
+  }
+
+  function chaosInfo(chaos) {
+    if (chaos === "danger") {
+      return {
+        icon: "⛔",
+        label: "درجهٔ آشفتگی: اشتباه خطرناک",
+        desc: "شهروند ربات در گذرگاه در خطر است یا شهر کاملاً متوقف و بی‌اعتماد شده است. این وضعیت برای شهر امن نیست.",
+      };
+    }
+    if (chaos === "multiple") {
+      return {
+        icon: "🌪️",
+        label: "درجهٔ آشفتگی: چند اشتباه",
+        desc: "چند اشتباه روی هم انباشته شده‌اند؛ صف‌ها طولانی‌تر شده، هشدارهای اشتباه بیشتر شده و شهروندان ربات گیج مانده‌اند.",
+      };
+    }
+    return {
+      icon: "⚠️",
+      label: "درجهٔ آشفتگی: یک اشتباه کم‌خطر",
+      desc: "یک اشتباه در طراحی مانده است؛ شهر هنوز کار می‌کند، اما همان پیامد را در خیابان می‌بینی و برج کامل روشن نشده است.",
+    };
+  }
+
+  function renderFinalStage() {
+    const result = state.lastResult;
+    if (!result) return renderIntro();
+    const steps = finalSteps(result);
+    const index = clamp(state.finalStep, 0, steps.length - 1);
+    const step = steps[index];
+
+    if (step.type !== "final") {
+      if (S2 && S2.final && typeof S2.final.renderStep === "function") {
+        return S2.final.renderStep({
+          result,
+          steps,
+          index,
+          consequenceCatalog: D.CONSEQUENCES,
+          successCatalog: D.SUCCESS,
+          mashAvatar: ASSETS.mash,
+          choiceProvider: (successId) => {
+            const section = sectionById(successId);
+            if (!section) return [];
+            const selected = new Set(state.confirmed[String(section.id)] || []);
+            return section.options
+              .filter((opt) => opt.correct && selected.has(opt.id))
+              .map((opt) => ({ icon: opt.icon, label: optionText(opt), detail: helpText(opt) }));
+          },
+        });
+      }
+      return renderIntro();
+    }
+
+    if (result.success) return renderSuccess();
+
+    const info = chaosInfo(result.chaos);
+    return `<section class="screen screen--outcome screen--chaos" aria-labelledby="outcomeTitle">
+      <p class="eyebrow">مرحلهٔ آخر · پایان این تلاش</p>
+      <h2 id="outcomeTitle" data-autofocus>شهر آشفته شد</h2>
+      <figure class="outcome-figure outcome-figure--chaos">
+        <img src="${ASSETS.chaoticCity}" alt="${esc(D.CONSEQUENCES[11].alt)}" width="2048" height="1152" decoding="async" />
+      </figure>
+      <div class="chaos-card chaos-card--${result.chaos}">
+        <span class="chaos-icon" aria-hidden="true">${info.icon}</span>
+        <div><strong>${esc(info.label)}</strong><p>${esc(info.desc)}</p></div>
+      </div>
+      <p class="result-summary">مصرف این تلاش: ${fa(result.spentCoins)} از ${fa(TOTAL_COINS)} سکه و ${fa(result.spentEnergy)} از ${fa(TOTAL_ENERGY)} واحد انرژی. باقی‌مانده برای نگهداری: ${fa(result.coinsLeft)} سکه و ${fa(result.energyLeft)} واحد انرژی.</p>
+      ${predictionCompareHTML(result)}
+      ${state.failedAttempts >= 2 ? guideHTML() : ""}
+      <div class="final-actions">
+        <button type="button" class="btn btn--primary btn--block btn--lg" data-action="restart-run">شروع دوباره مأموریت</button>
+        <p class="fixed-note">در شروع دوباره، انتخاب‌ها پاک می‌شوند، جای گزینه‌ها عوض می‌شود و متن گزینه‌ها کمی تغییر می‌کند. این تلاش ${fa(state.attempt)} بود؛ تعداد تلاش فقط برای خودت نگه داشته می‌شود و رتبه‌بندی یا کم‌کردن نشان ندارد.</p>
+      </div>
+    </section>`;
+  }
+
+  /* ---------- رندر اصلی ---------- */
+  function render(options = {}) {
+    const opts = options && typeof options === "object" ? options : {};
+    stopSpeech();
+    let html = "";
+    if (state.phase === "intro") html = renderIntro();
+    else if (state.phase === "section") html = renderSection();
+    else if (state.phase === "simulator") html = renderSimulator();
+    else if (state.phase === "prediction") html = renderPrediction();
+    else if (state.phase === "final") html = renderFinalStage();
+    else html = renderIntro();
+    if (appRoot) appRoot.innerHTML = html;
+    if (state.phase === "section") updateBudgetUI();
+    if (state.phase === "prediction") updatePredictionConfirmState();
+    updateChrome();
+    if (opts.scroll !== false) window.scrollTo(0, 0);
+    if (opts.focus !== false) {
+      window.requestAnimationFrame(() => {
+        const target = appRoot ? appRoot.querySelector("[data-autofocus]") : null;
+        if (target) {
+          target.setAttribute("tabindex", "-1");
+          try {
+            target.focus({ preventScroll: true });
+          } catch (error) {
+            try { target.focus(); } catch (ignored) { /* نادیده بگیر */ }
+          }
+        }
+      });
+    }
+  }
+
+  /* ---------- کنش‌ها ---------- */
+  function startRun() {
+    const prevSeed = state.runSeed;
+    stopSpeech();
+    state.attempt = Math.max(0, state.attempt) + 1;
+    state.runSeed = freshSeed(prevSeed);
+    state.started = true;
+    state.step = 1;
+    state.phase = "section";
+    state.confirmed = {};
+    state.draft = [];
+    state.simIndex = 0;
+    state.prediction = [];
+    state.lastResult = null;
+    state.finalStep = 0;
+    saveState(true);
+    warmMissionMedia();
+    render({ focus: true });
+  }
+
+  function toggleOption(id) {
+    if (state.phase !== "section") return;
+    const section = sectionById(state.step);
+    const opt = optionById(section, id);
+    if (!section || !opt) return;
+    const set = new Set(state.draft);
+    if (set.has(id)) set.delete(id);
+    else set.add(id);
+    state.draft = section.options.filter((o) => set.has(o.id)).map((o) => o.id);
+    saveState(false);
+    const selected = set.has(id);
+    const card = document.querySelector(`[data-option-id="${cssEscape(id)}"]`);
+    if (card) {
+      card.classList.toggle("is-selected", selected);
+      card.setAttribute("aria-pressed", selected ? "true" : "false");
+      const mark = card.querySelector(".option-mark");
+      if (mark) mark.innerHTML = optionMarkHTML(selected);
+    }
+    if (section.id === 4) {
+      const wrap = document.getElementById("mapWrap");
+      if (wrap) wrap.innerHTML = renderMapHTML(new Set(state.draft));
+    }
+    updateBudgetUI();
+  }
+
+  function confirmSection() {
+    if (state.phase !== "section") return;
+    const section = sectionById(state.step);
+    if (!section || isDraftOverBudget(section)) return;
+    const ids = section.options.filter((o) => state.draft.indexOf(o.id) !== -1).map((o) => o.id);
+    state.confirmed[String(section.id)] = ids;
+    state.draft = [];
+    if (section.id < 6) {
+      state.step = section.id + 1;
+      state.phase = "section";
+    } else if (section.id === 6) {
+      state.phase = "simulator";
+      state.simIndex = 0;
+    } else {
+      state.phase = "prediction";
+      state.step = 7;
+      state.prediction = [];
+    }
+    saveState(true);
+    render({ focus: true });
+  }
+
+  function goSim(delta) {
+    if (state.phase !== "simulator") return;
+    const events = simEventsForLevel(state.level);
+    const next = state.simIndex + delta;
+    if (next < 0) return;
+    if (next >= events.length) {
+      stopSpeech();
+      state.phase = "section";
+      state.step = 7;
+      state.draft = [];
+      state.simIndex = 0;
+      saveState(true);
+      render({ focus: true });
+      return;
+    }
+    state.simIndex = next;
+    saveState(false);
+    render({ focus: true });
+  }
+
+  function togglePrediction(id) {
+    if (state.phase !== "prediction") return;
+    if (!predictionById(id)) return;
+    const set = new Set(state.prediction);
+    if (set.has(id)) set.delete(id);
+    else set.add(id);
+    state.prediction = D.PREDICTIONS.filter((p) => set.has(p.id)).map((p) => p.id);
+    saveState(false);
+    const selected = set.has(id);
+    const card = document.querySelector(`[data-pred-id="${cssEscape(id)}"]`);
+    if (card) {
+      card.classList.toggle("is-selected", selected);
+      card.setAttribute("aria-pressed", selected ? "true" : "false");
+      const mark = card.querySelector(".option-mark");
+      if (mark) mark.innerHTML = optionMarkHTML(selected);
+    }
+    updatePredictionConfirmState();
+  }
+
+  function buildMistake(kind, sectionId, optionId, consequenceId, label, outcome) {
+    return { kind, sectionId, optionId, consequenceId, label, outcome };
+  }
+
+  function evaluateRun() {
+    const mistakes = [];
+    for (const section of D.SECTIONS) {
+      const ids = state.confirmed[String(section.id)] || [];
+      const selected = new Set(ids);
+      for (const opt of section.options) {
+        const isSelected = selected.has(opt.id);
+        if (isSelected && !opt.correct) {
+          mistakes.push(buildMistake("wrong", section.id, opt.id, opt.consequence, optionText(opt), outcomeText(opt)));
+        } else if (!isSelected && opt.correct) {
+          mistakes.push(buildMistake("missed", section.id, opt.id, opt.consequence, optionText(opt), outcomeText(opt)));
+        }
+      }
+    }
+
+    const spent = spentAll();
+    const coinsLeft = Math.max(0, TOTAL_COINS - spent.coins);
+    const energyLeft = Math.max(0, TOTAL_ENERGY - spent.energy);
+    if (coinsLeft <= 0 || energyLeft <= 0) {
+      const both = coinsLeft <= 0 && energyLeft <= 0;
+      const label = both
+        ? "باقی‌ماندهٔ بودجه و انرژی: ۰ سکه و ۰ واحد"
+        : coinsLeft <= 0
+          ? `باقی‌ماندهٔ بودجه: ۰ سکه (انرژی باقی‌مانده: ${fa(energyLeft)} واحد)`
+          : `باقی‌ماندهٔ انرژی: ۰ واحد (سکهٔ باقی‌مانده: ${fa(coinsLeft)} سکه)`;
+      let outcome;
+      if (state.level === 1) {
+        if (both) outcome = "همهٔ بودجه و انرژی خرج شد و چیزی برای تمیزکردن، تعمیر و ادامهٔ کار برج نماند؛ سنسورها کثیف و چراغ‌ها خاموش ماندند.";
+        else if (coinsLeft <= 0) outcome = "سکه‌ای برای تعمیر و تمیزکردن برج نماند؛ سنسورها کثیف شدند و برج درست کار نکرد.";
+        else outcome = "انرژی برای ادامهٔ کار برج نماند؛ چراغ‌ها خاموش شدند و شهروندان ربات گیج ماندند.";
+      } else if (both) {
+        outcome = "وقتی همهٔ بودجه و انرژی در ساخت خرج شود، برای تمیزکردن سنسورها، تعمیر برج و ادامهٔ کار چیزی نمی‌ماند؛ سنسورها کثیف می‌شوند و چراغ‌ها خاموش می‌مانند.";
+      } else if (coinsLeft <= 0) {
+        outcome = "خرج‌شدن همهٔ سکه‌ها یعنی برای تعمیر و تمیزکردن برج ذخیره‌ای نمانده است؛ سنسورها کثیف می‌شوند و برج در باران و شلوغی درست کار نمی‌کند.";
+      } else {
+        outcome = "خرج‌شدن همهٔ انرژی شهر یعنی برج توان ادامهٔ کار و نگهداری ندارد؛ چراغ‌ها خاموش می‌شوند و شهروندان ربات سرگردان می‌مانند.";
+      }
+      mistakes.push(buildMistake("maintenance", 7, "maintenance", 10, label, outcome));
+    }
+
+    const success = mistakes.length === 0;
+    const extra = {
+      coinsLeft,
+      energyLeft,
+      spentCoins: spent.coins,
+      spentEnergy: spent.energy,
+      prediction: state.prediction.slice(),
+      attempt: state.attempt,
+      level: state.level,
+    };
+    if (S2 && S2.evaluation && typeof S2.evaluation.buildResult === "function") {
+      return S2.evaluation.buildResult({
+        success,
+        mistakes,
+        consequenceCatalog: D.CONSEQUENCES,
+        successIds: computeSuccessSections(state.confirmed),
+        extra,
+      });
+    }
+
+    const grouped = {};
+    for (const mistake of mistakes) {
+      const key = String(mistake.consequenceId);
+      if (!grouped[key]) grouped[key] = [];
+      grouped[key].push(mistake);
+    }
+    const consequences = Object.keys(grouped)
+      .map((key) => Number(key))
+      .sort((a, b) => a - b)
+      .map((cid) => ({ consequenceId: cid, mistakes: grouped[String(cid)] }));
+    let chaos = "success";
+    if (!success) {
+      const hasDanger = consequences.some((group) => D.CONSEQUENCES[group.consequenceId] && D.CONSEQUENCES[group.consequenceId].danger);
+      if (hasDanger) chaos = "danger";
+      else if (mistakes.length > 1 || consequences.length > 1) chaos = "multiple";
+      else chaos = "single";
+    }
+    return Object.assign({ success, chaos, consequences, successSections: computeSuccessSections(state.confirmed), mistakes }, extra);
+  }
+
+  function saveProduct(completedAt) {
+    const product = {
+      id: D.PRODUCT.id,
+      name: D.PRODUCT.name,
+      mission: D.PRODUCT.mission,
+      limitation: D.PRODUCT.limitation,
+      nextStep: D.PRODUCT.nextStep,
+      completedAt,
+      level: state.level,
+    };
+    /* مسیر مشترک فصل دوم: ذخیره در کارگاه، ثبت پیشرفت/سامانهٔ شهر و شروع تایمر روزانهٔ مأموریت بعد. */
+    if (S2 && S2.progress && typeof S2.progress.recordMissionSuccess === "function") {
+      try {
+        registerMissionMeta();
+        const saved = S2.progress.recordMissionSuccess({ missionId: "m1", product, completedAt });
+        return !!(saved && saved.ok);
+      } catch (error) {
+        return false;
+      }
+    }
+    const list = [];
+    try {
+      const raw = localStorage.getItem(PRODUCTS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item && typeof item === "object" && typeof item.name === "string") list.push(item);
+        }
+      }
+    } catch (error) {
+      /* فهرست تازه ساخته می‌شود */
+    }
+    const next = [product].concat(list.filter((item) => item.id !== product.id)).slice(0, MAX_ATTEMPTS_KEPT);
+    try {
+      localStorage.setItem(PRODUCTS_KEY, JSON.stringify(next));
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function confirmPrediction() {
+    if (state.phase !== "prediction" || state.prediction.length === 0) return;
+    stopSpeech();
+    const result = evaluateRun();
+    state.lastResult = result;
+    state.finalStep = 0;
+    state.phase = "final";
+    if (result.success) {
+      const now = new Date().toISOString();
+      state.completed = true;
+      state.completedAt = state.completedAt || now;
+      state.failedAttempts = 0;
+      state.badges = { builder: true, safety: true, uncertain: true };
+      const saved = saveProduct(now);
+      if (!saved) storageOk = false;
+    } else {
+      state.failedAttempts += 1;
+    }
+    saveState(true);
+    render({ focus: true });
+  }
+
+  function nextFinalStep() {
+    if (state.phase !== "final" || !state.lastResult) return;
+    const steps = finalSteps(state.lastResult);
+    state.finalStep = clamp(state.finalStep + 1, 0, steps.length - 1);
+    saveState(false);
+    render({ focus: true });
+  }
+
+  function chooseLevel() {
+    stopSpeech();
+    state.phase = "intro";
+    state.started = false;
+    state.step = 1;
+    state.confirmed = {};
+    state.draft = [];
+    state.simIndex = 0;
+    state.prediction = [];
+    state.lastResult = null;
+    state.finalStep = 0;
+    saveState(false);
+    render({ focus: true });
+  }
+
+  /* ---------- رویدادها ---------- */
+  function handleClick(event) {
+    const target = event.target && event.target.closest ? event.target.closest("[data-action]") : null;
+    if (!target) return;
+    const action = target.dataset.action;
+    if (action === "start-run" || action === "restart-run") {
+      startRun();
+    } else if (action === "toggle-option") {
+      toggleOption(target.dataset.optionId);
+    } else if (action === "confirm-section") {
+      confirmSection();
+    } else if (action === "sim-prev") {
+      goSim(-1);
+    } else if (action === "sim-next") {
+      goSim(1);
+    } else if (action === "toggle-prediction") {
+      togglePrediction(target.dataset.predId);
+    } else if (action === "confirm-prediction") {
+      confirmPrediction();
+    } else if (action === "final-next") {
+      nextFinalStep();
+    } else if (action === "choose-level") {
+      chooseLevel();
+    } else if (action === "speak") {
+      speakCurrent();
+    }
+  }
+
+  function handleChange(event) {
+    const target = event.target;
+    if (!target || target.name !== "mission-level") return;
+    const next = target.value === "2" ? 2 : 1;
+    if (next === state.level) return;
+    state.level = next;
+    saveState(false);
+    document.querySelectorAll(".level-option").forEach((label) => {
+      const input = label.querySelector('input[name="mission-level"]');
+      label.classList.toggle("is-picked", !!(input && input.checked));
+    });
+  }
+
+  function handleKeydown(event) {
+    if (event.key === "Escape" && speechActive) stopSpeech();
+  }
+
+  function handleOnlineChange() {
+    updateChrome();
+  }
+
+  function registerServiceWorker() {
+    if (!("serviceWorker" in navigator)) return;
+    try {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    } catch (error) {
+      /* نادیده بگیر */
+    }
+  }
+
+  function boot() {
+    registerMissionMeta();
+    document.addEventListener("click", handleClick);
+    document.addEventListener("change", handleChange);
+    document.addEventListener("keydown", handleKeydown);
+    window.addEventListener("online", handleOnlineChange);
+    window.addEventListener("offline", handleOnlineChange);
+    updateChrome();
+    render({ focus: false, scroll: false });
+    registerServiceWorker();
+    if (state.started && state.phase !== "intro") warmMissionMedia();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();

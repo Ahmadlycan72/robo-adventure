@@ -1,19 +1,19 @@
 name: Build Android APK
 
-# این گردش‌کار فقط دستی اجرا می‌شود.
-# برای انتشار در Releases باید Secretهای کیستور در مخزن ذخیره شده باشند و
-# گزینهٔ publish_release هنگام اجرا فعال شود (فقط بعد از تست روی گوشی و تأیید نهایی).
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
-    inputs:
-      publish_release:
-        description: "انتشار APK در GitHub Releases (فقط بعد از تست روی گوشی و تأیید نهایی)"
-        type: boolean
-        required: false
-        default: false
 
 permissions:
   contents: write
+
+# انتشارها روی Release واحد «latest» انجام می‌شوند؛ این گروه باعث می‌شود
+# اجراهای هم‌زمان پشت سر هم اجرا شوند و آپلودها با هم قاطی نشوند.
+concurrency:
+  group: robo-apk-release-main
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -30,64 +30,142 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Decode keystore from secrets
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: |
-          set -e
-          if [ -z "$KEYSTORE_BASE64" ]; then
-            echo "::error::KEYSTORE_BASE64 secret is missing. Keystore secrets are not stored in this repository yet; add them only when you are ready to build in CI."
-            exit 1
-          fi
-          mkdir -p keystore
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > keystore/robo-release.p12
-          echo "keystore decoded: $(wc -c < keystore/robo-release.p12) bytes (ignored by git, never committed)"
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Build release APK
+      - name: Ensure Android SDK packages
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMANAGER=$(command -v sdkmanager || ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -n 1)
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.1" >/dev/null
+
+      - name: Validate signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::GitHub Actions secret ${name} is missing. Configure signing secrets before publishing an APK."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::No release was published. Refusing to publish an unsigned or debug-signed APK."
+            exit 1
+          fi
+
+      - name: Compute version
+        id: version
+        run: |
+          set -euo pipefail
+          # run_number برای هر اجرای این گردش‌کار یکتا و صعودی است.
+          # عدد پایه ۷ باعث می‌شود versionCode همیشه از نسخه‌های محلی قبلی (6 و 7) بالاتر باشد.
+          VERSION_CODE=$(( 7 + ${{ github.run_number }} ))
+          VERSION_NAME="1.1.${{ github.run_number }}-trial"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Version: ${VERSION_NAME} (versionCode ${VERSION_CODE})"
+
+      - name: Decode keystore from secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p keystore
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > keystore/robo-release.p12
+          chmod 600 keystore/robo-release.p12
+          echo "keystore decoded: $(wc -c < keystore/robo-release.p12) bytes"
+
+      - name: Build signed release APK
         env:
           KEYSTORE_FILE: ${{ github.workspace }}/keystore/robo-release.p12
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
-          set -e
+          set -euo pipefail
           gradle -p android assembleRelease --no-daemon --stacktrace \
-            -PversionCode=${{ github.run_number }} \
-            -PversionName="1.0.${{ github.run_number }}"
+            -PversionCode="$VERSION_CODE" \
+            -PversionName="$VERSION_NAME"
 
-      - name: Prepare APK
+      - name: Prepare APK and checksum
+        id: package
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
-          set -e
+          set -euo pipefail
           cp android/app/build/outputs/apk/release/app-release.apk RoboAdventure.apk
-          ls -lh RoboAdventure.apk
-          sha256sum RoboAdventure.apk | tee RoboAdventure.apk.sha256
+          sha256sum RoboAdventure.apk > RoboAdventure.apk.sha256
+
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then echo "::error::apksigner not found"; exit 1; fi
+          "$APKSIGNER" verify --verbose RoboAdventure.apk
+          CERTS=$("$APKSIGNER" verify --print-certs RoboAdventure.apk)
+          echo "$CERTS"
+          echo "$CERTS" | grep -qi "7b5f7f5fdb199d9141b260bc90f611f26198c6811c3cc0be0c2d166bdc6f1e47" || {
+            echo "::error::APK is not signed with the expected RoboAdventure release certificate"; exit 1;
+          }
+
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt 2>/dev/null | sort -V | tail -n 1)
+          BADGING=$("$AAPT" dump badging RoboAdventure.apk | head -n 1)
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "versionCode='${VERSION_CODE}'" || { echo "::error::versionCode mismatch"; exit 1; }
+          echo "$BADGING" | grep -q "versionName='${VERSION_NAME}'" || { echo "::error::versionName mismatch"; exit 1; }
+
+          SIZE=$(stat -c%s RoboAdventure.apk)
+          SHA=$(cut -d' ' -f1 RoboAdventure.apk.sha256)
+          echo "size=${SIZE}" >> "$GITHUB_OUTPUT"
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RoboAdventure-apk
+          name: RoboAdventure-apk-${{ github.run_number }}
           path: |
             RoboAdventure.apk
             RoboAdventure.apk.sha256
+          retention-days: 14
 
-      - name: Publish GitHub Release
-        if: ${{ inputs.publish_release == true }}
+      - name: Publish GitHub Release latest
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          APK_SIZE: ${{ steps.package.outputs.size }}
+          APK_SHA: ${{ steps.package.outputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT_SHA: ${{ github.sha }}
         run: |
-          set -e
-          NOTES="آخرین نسخهٔ اپ اندروید «ماجراجویی روبو» — نسخهٔ 1.0.${{ github.run_number }} (versionCode ${{ github.run_number }})
-          اپ آموزشی هوش مصنوعی برای نوجوانان ۱۰ تا ۱۵ سال؛ ۲۰ قسمت، چالش دو سطحی، مطالعهٔ آفلاین و بخش والدین.
-          سازگار با اندروید ۷ به بالا (minSdk 24)."
+          set -euo pipefail
+          TITLE="ماجراجویی روبو — نسخهٔ آزمایشی دو فصل (${VERSION_NAME})"
+          NOTES=$(cat <<EOF
+          نسخهٔ آزمایشی دو فصل روبو: فصل اول، فصل دوم «شهر سازنده‌ها» و مأموریت اول «برج چشم‌وگوش شهر».
+          - versionName: ${VERSION_NAME}
+          - versionCode: ${VERSION_CODE}
+          - APK size: ${APK_SIZE} bytes
+          - SHA-256: ${APK_SHA}
+          - Commit: ${COMMIT_SHA}
+          - Workflow run: ${RUN_URL}
+          EOF
+          )
           if gh release view latest >/dev/null 2>&1; then
             gh release upload latest RoboAdventure.apk RoboAdventure.apk.sha256 --clobber
-            gh release edit latest --title "ماجراجویی روبو — آخرین نسخه" --notes "$NOTES"
+            gh release edit latest --title "$TITLE" --notes "$NOTES" --latest
           else
-            gh release create latest RoboAdventure.apk RoboAdventure.apk.sha256 --title "ماجراجویی روبو — آخرین نسخه" --notes "$NOTES" --latest
+            gh release create latest RoboAdventure.apk RoboAdventure.apk.sha256 --target "$COMMIT_SHA" --title "$TITLE" --notes "$NOTES" --latest
           fi
-          gh release view latest --json tagName,url,publishedAt
+          echo "Published release latest"

@@ -2,9 +2,14 @@ plugins {
     id 'com.android.application'
 }
 
-def vCode = (project.findProperty("versionCode") ?: "5").toString().toInteger()
-def vName = (project.findProperty("versionName") ?: "1.0.4").toString()
-def keystorePath = System.getenv("KEYSTORE_FILE")
+def vCode = (project.findProperty("versionCode") ?: "7").toString().toInteger()
+def vName = (project.findProperty("versionName") ?: "1.1.0-trial").toString()
+def signKeystorePath = System.getenv("KEYSTORE_FILE")
+def signStorePassword = System.getenv("KEYSTORE_PASSWORD")
+def signKeyAlias = System.getenv("KEY_ALIAS")
+def signKeyPassword = System.getenv("KEY_PASSWORD")
+def hasReleaseSigning = signKeystorePath && signStorePassword && signKeyAlias && signKeyPassword
+def repoRoot = rootProject.projectDir.parentFile
 
 android {
     namespace 'ir.ahmadlycan.roboadventure'
@@ -25,11 +30,11 @@ android {
 
     signingConfigs {
         release {
-            if (keystorePath) {
-                storeFile file(keystorePath)
-                storePassword System.getenv("KEYSTORE_PASSWORD")
-                keyAlias System.getenv("KEY_ALIAS")
-                keyPassword System.getenv("KEY_PASSWORD")
+            if (hasReleaseSigning) {
+                storeFile file(signKeystorePath)
+                storePassword signStorePassword
+                keyAlias signKeyAlias
+                keyPassword signKeyPassword
             }
         }
     }
@@ -38,8 +43,18 @@ android {
         release {
             minifyEnabled false
             shrinkResources false
-            signingConfig keystorePath ? signingConfigs.release : signingConfigs.debug
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    sourceSets {
+        main {
+            // محتوای وب از ریشهٔ مخزن هنگام build داخل assets/www کپی می‌شود
+            // تا APK همیشه همان نسخهٔ تأییدشدهٔ GitHub Pages را همراه داشته باشد.
+            assets.srcDirs += [layout.buildDirectory.dir("generated/roboWebAssets").get().asFile]
         }
     }
 
@@ -50,6 +65,41 @@ android {
 
     tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
+    }
+}
+
+def syncRoboWebAssets = tasks.register("syncRoboWebAssets", Sync) {
+    from(repoRoot) {
+        include "index.html", "mission1.html", "manifest.webmanifest", "data/**", "assets/**"
+        exclude "assets/episodes/.gitkeep",
+                "assets/icons/icon-1024.png",
+                "assets/icons/robo-foreground.png",
+                "assets/s2/mission1-step2-data-sensors.webp",
+                "assets/s2/mission1-step3-logic-model.webp",
+                "assets/s2/scene-awake.webp",
+                "assets/s2/scene-rain-alert.webp",
+                "assets/sample-episodes/**"
+    }
+    into layout.buildDirectory.dir("generated/roboWebAssets/www")
+}
+
+def verifyReleaseSigning = tasks.register("verifyReleaseSigning") {
+    doLast {
+        if (!hasReleaseSigning) {
+            throw new GradleException("Release signing requires KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD environment variables. Refusing to build an unsigned or debug-signed release APK.")
+        }
+        if (!file(signKeystorePath).isFile()) {
+            throw new GradleException("KEYSTORE_FILE does not point to an existing keystore file.")
+        }
+    }
+}
+
+tasks.configureEach { task ->
+    if (task.name == "preReleaseBuild" || task.name == "validateSigningRelease") {
+        task.dependsOn(verifyReleaseSigning)
+    }
+    if (task.name == "preBuild" || task.name == "mergeReleaseAssets" || task.name == "mergeDebugAssets") {
+        task.dependsOn(syncRoboWebAssets)
     }
 }
 
