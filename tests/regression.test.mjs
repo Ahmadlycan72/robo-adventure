@@ -213,7 +213,11 @@ test("mission 1 options are balanced, plausible and hide the answer key", () => 
     assert.equal(q.options.filter((opt) => opt.ok).length, 1);
   }
   assert.ok(d.WORKSHOP.limitations.length >= 3 && d.WORKSHOP.nextStepPrompt);
-  assert.ok(d.MISSION_MEDIA.includes("assets/s2/scene-awake.webp"));
+  assert.ok(d.MISSION_MEDIA.includes("assets/s2/scene-rain-alert.webp"));
+  assert.ok(!d.MISSION_MEDIA.includes("assets/s2/scene-awake.webp"), "bright scene must not be used as a failure image");
+  const dataText = read("assets/mission1-data.js");
+  assert.doesNotMatch(dataText, /♿|🚶|🧍/u, "human wheelchair/pedestrian pictograms must be replaced with robot symbols");
+  assert.match(dataText, /"icon": "🤖"/);
 });
 
 test("mission 1 logic keeps hidden answers, stepwise hints, fair motion rescue, reserve, grades and transfer", () => {
@@ -230,8 +234,16 @@ test("mission 1 logic keeps hidden answers, stepwise hints, fair motion rescue, 
   assert.match(mission, /label: "کامل"/);
   assert.match(mission, /label: "نیمه‌کامل"/);
   assert.match(mission, /label: "نیازمند اصلاح"/);
+  assert.match(mission, /const semi = completeCount >= 5;/);
   assert.match(mission, /درجهٔ شهر: نیمه‌روشن \/ ناتمام/);
-  assert.match(mission, /درجهٔ شهر: آشفته/);
+  assert.match(mission, /درجهٔ شهر: آشفته \/ خاموش/);
+  assert.match(mission, /scene-rain-alert\.webp/);
+  assert.doesNotMatch(mission, /sim-prev/);
+  assert.match(mission, /state\.simLocked\[current\.id\] = true/);
+  assert.match(mission, /function simEventActual/);
+  assert.match(mission, /function simSetupFromSelections/);
+  assert.match(mission, /simPredictions: Object\.assign\(\{\}, state\.simPredictions\)/);
+  assert.match(mission, /پیش‌بینی شبیه‌ساز ذخیره نشده بود؛ مقایسه‌ای هم انجام نمی‌شود/);
   assert.match(mission, /grade\.grade === "semi" \? "semi" : "chaos"/);
   assert.match(mission, /function transferHTML/);
   assert.match(mission, /function workshopHTML/);
@@ -257,6 +269,55 @@ test("mission 1 logic keeps hidden answers, stepwise hints, fair motion rescue, 
   assert.match(app, /نمایشگاه پایانی تا کامل‌شدن همهٔ مأموریت‌های فصل باز نمی‌شود/);
   assert.match(app, /محدودیت انتخابی کودک/);
   assert.match(app, /قدم بعدی به زبان کودک/);
+  assert.match(mission, /function playAudioQueue/);
+  assert.match(mission, /function audioQueueForPhase/);
+  assert.match(mission, /ROBO_M1_AUDIO/);
+  assert.match(mission, /resultListenHTML/);
+  assert.match(mission, /result-section/);
+  assert.match(mission, /parent-area/);
+  assert.match(app, /APP_VERSION = "0\.3\.0"/);
+  assert.match(app, /APP_BUILD = "2026-12-24"/);
+  assert.match(app, /review\.storageKey/);
+  assert.match(app, /حالت بررسی \/ مهمان/);
+  const engineText = read("assets/s2/engine.js");
+  assert.match(engineText, /function isReviewMode/);
+  assert.match(engineText, /function storageKey/);
+  assert.match(engineText, /base\) \+ ":review"/);
+  assert.match(engineText, /!isReviewMode\(\) && access/);
+  assert.match(mission, /REVIEW_MODE/);
+  assert.match(mission, /STORAGE_KEY = "robo:s2:m1:tower:v2" \+ \(REVIEW_MODE \? ":review" : ""\)/);
+  assert.match(mission, /reviewBanner/);
+  assert.match(read("mission1.html"), /assets\/s2\/m1-audio\.js/);
+  assert.match(read("mission1.html"), /reviewBanner/);
+
+  /* همهٔ پیش‌بینی‌ها در گزارش ذخیره می‌شوند؛ اگر داده‌ای نباشد مقایسه ادعا نمی‌شود. */
+  const audioBox = { window: {} };
+  vm.runInNewContext(read("assets/s2/m1-audio.js"), audioBox);
+  const clips = audioBox.window.ROBO_M1_AUDIO.clips;
+  const keys = Object.keys(clips);
+  assert.ok(keys.length > 200, `audio manifest should cover full mission, got ${keys.length}`);
+  for (const key of keys) {
+    assert.ok(fs.existsSync(path.join(ROOT, clips[key])), `missing audio file ${clips[key]}`);
+    assert.ok(sizeOf(clips[key]) > 600, `audio file too small ${clips[key]}`);
+  }
+  const dataBox = { window: {} };
+  vm.runInNewContext(read("assets/mission1-data.js"), dataBox);
+  const m1 = dataBox.window.ROBO_M1_DATA;
+  for (const section of m1.SECTIONS) {
+    for (const level of [1, 2]) {
+      assert.ok(clips[`sec${section.id}.q.${level}`], `missing question audio for section ${section.id} level ${level}`);
+      for (const opt of section.options) {
+        for (const idx of [0, 1]) {
+          assert.ok(clips[`sec${section.id}.o.${opt.id}.${level}.${idx}`], `missing option audio ${opt.id} level ${level} variant ${idx}`);
+        }
+      }
+    }
+  }
+  for (const ev of m1.SIM_EVENTS) {
+    assert.ok(clips[`sim.${ev.id}.event`], `missing event audio ${ev.id}`);
+    for (const opt of ev.predict.options) assert.ok(clips[`sim.${ev.id}.opt.${opt.id}`], `missing sim option audio ${ev.id}/${opt.id}`);
+  }
+  for (const key of ["intro.story", "final.grade.bright", "final.grade.semi", "final.grade.chaotic", "final.closing"]) assert.ok(clips[key], `missing audio ${key}`);
 });
 
 test("Persian visible strings use half-space and avoid the reported glued forms", () => {

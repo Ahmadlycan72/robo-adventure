@@ -324,3 +324,22 @@
   .s2-fog { animation: none !important; }
   .season-banner, .s1-hub-card { transition: none !important; }
 }
+
+/* حالت بررسی/مهمان در خانهٔ فصل دوم */
+.review-banner {
+  margin: 0 0 14px;
+  padding: 11px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(123, 156, 255, 0.45);
+  background: rgba(123, 156, 255, 0.12);
+  color: #e8edff;
+  font-size: 0.84rem;
+  line-height: 1.9;
+  text-wrap: pretty;
+}
+
+.review-banner a {
+  color: #fff3c8;
+  font-weight: 800;
+  text-decoration: underline;
+}

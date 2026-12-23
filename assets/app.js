@@ -6,7 +6,8 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "0.2.0";
+  const APP_VERSION = "0.3.0";
+  const APP_BUILD = "2026-12-24";
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
   const CONTENT_CACHE = "robo-content-v45";
   const KEYS = {
@@ -1704,7 +1705,7 @@
   }
 
   function appVersionText() {
-    return `نسخهٔ برنامه: ${toFa(APP_VERSION)}`;
+    return `نسخهٔ برنامه: ${toFa(APP_VERSION)} · ساخت ${toFa(APP_BUILD)}`;
   }
 
   function appVersionHTML() {
@@ -1827,7 +1828,10 @@
       lastResult: null,
       card: { name: "", limitation: "", nextStep: "" },
     };
-    const raw = readJSON(KEYS.s2Mission, null);
+    const missionKey = window.RoboSeason2 && window.RoboSeason2.review && typeof window.RoboSeason2.review.storageKey === "function"
+      ? window.RoboSeason2.review.storageKey(KEYS.s2Mission)
+      : KEYS.s2Mission;
+    const raw = readJSON(missionKey, null);
     if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.version !== 2) return empty;
     const step = Math.min(7, Math.max(1, parseInt(raw.step, 10) || 1));
     const validPhases = ["intro", "section", "simulator", "prediction", "final"];
@@ -1933,7 +1937,10 @@
   }
 
   function season2Products(m) {
-    const stored = readJSON(KEYS.s2Products, []);
+    const key = s2Engine() && s2Engine().review && typeof s2Engine().review.storageKey === "function"
+      ? s2Engine().review.storageKey(KEYS.s2Products)
+      : KEYS.s2Products;
+    const stored = readJSON(key, []);
     let list = Array.isArray(stored) ? stored.filter((p) => p && typeof p === "object" && typeof p.name === "string") : [];
     if (!list.length && m.completed && m.card && m.card.name) {
       list = [{
@@ -2088,9 +2095,11 @@
       const cls = n <= doneSections ? "is-done" : started && m.phase === "section" && n === currentStep ? "is-current" : "";
       return `<span class="s2-step ${cls}"></span>`;
     }).join("");
-    const cityImage = completed ? "assets/s2/consequences/consequence-12.webp" : "assets/s2/season2-home-city-map.webp";
     const totalMissions = engineRef ? engineRef.missions.list().length : 7;
     const exhibitionOpen = totalMissions > 0 && completedIds.length >= totalMissions;
+    const cityAwake = exhibitionOpen;
+    const reviewActive = !!(engineRef && engineRef.review && typeof engineRef.review.active === "function" && engineRef.review.active());
+    const cityImage = cityAwake ? "assets/s2/consequences/consequence-12.webp" : "assets/s2/season2-home-city-map.webp";
     const exhibitImage = exhibitionOpen ? "assets/s2/consequences/consequence-12.webp" : completed ? "assets/s2/mission1-step7-presentation-maintenance.webp" : "assets/s2/season2-home-city-map.webp";
     const missionImage = completed ? "assets/s2/consequences/consequence-12.webp" : "assets/s2/scene-entry.webp";
     /* عکس اصلی شهر بلافاصله بارگذاری می‌شود؛ عکس‌های پایین صفحه در زمان بیکاری و با احترام به اینترنت کاربر پیش‌بارگذاری می‌شوند. */
@@ -2101,25 +2110,26 @@
     return `
       <div class="page page--season2" id="season2-home">
         <div class="section-topbar"><a class="section-back" href="#/">→ خانه</a><h1>خانهٔ فصل دوم</h1></div>
+        ${reviewActive ? '<div class="review-banner" role="note"><b>حالت بررسی/مهمان فعال است.</b> پیشرفت این تب در ذخیرهٔ جداگانه می‌ماند و پیشرفت اصلی دست‌نخورده است. <a href="index.html?review=0#/season/2">خروج از حالت بررسی</a></div>' : ""}
         <div class="s2-head">
           <p class="eyebrow">فصل دوم · شهر سازنده‌ها</p>
           <h1>شهر سازنده‌ها</h1>
-          <p>${completed ? "شهر سازنده‌ها بیدار شده است؛ مه کنار رفته، برج چشم‌وگوش روشن است و شهروندان ربات امن از گذرگاه رد می‌شوند. روبو و مَش ربات کنار هم ایستاده‌اند." : "شهر ربات‌های سازنده در مه فرو رفته و برج چشم‌وگوش خاموش است. روبو روشن و درخشان است و مَش ربات همراه اوست؛ با طراحی، آزمایش و نگهداری برج، گذرگاه شهروندان ربات را امن کن و شهر را دوباره بیدار کن."}</p>
+          <p>${cityAwake ? "شهر سازنده‌ها بیدار شده است؛ مه کنار رفته، برج چشم‌وگوش روشن است و شهروندان ربات امن از گذرگاه رد می‌شوند. روبو و مَش ربات کنار هم ایستاده‌اند." : completed ? "مأموریت اول انجام شد و گذرگاه اول امن شده است، اما شهر سازنده‌ها تا کامل‌شدن هر ۷ مأموریت در مه و تاریکی باقی می‌ماند. روبو روشن و درخشان است و مَش ربات همراه اوست؛ مأموریت‌های بعدی به‌زودی شهر را کامل روشن می‌کنند." : "شهر ربات‌های سازنده در مه فرو رفته و برج چشم‌وگوش خاموش است. روبو روشن و درخشان است و مَش ربات همراه اوست؛ با طراحی، آزمایش و نگهداری برج، گذرگاه شهروندان ربات را امن کن و شهر را دوباره بیدار کن."}</p>
         </div>
 
-        <section class="s2-city ${completed ? "is-awake" : "is-dark"}" aria-label="نقشهٔ شهر سازنده‌ها">
+        <section class="s2-city ${cityAwake ? "is-awake" : "is-dark"}" aria-label="نقشهٔ شهر سازنده‌ها">
           <div class="s2-city__frame media-frame is-loading" data-media-frame>
-            <img class="s2-city__img media-img" data-media-img src="${cityImage}" alt="${completed ? "شهر سازنده‌ها پس از پیروزی: برج چشم‌وگوش روشن، مه کنار رفته، روبو و مَش ربات و شهروندان ربات در حال عبور امن از گذرگاه" : "نقشهٔ شهر سازنده‌ها در آغاز: شهر ربات‌های متروکه در مه و تاریکی، برج چشم‌وگوش خاموش و خیابان‌های خراب؛ روبو روشن و درخشان و مَش ربات کنار او"}" width="1600" height="900" fetchpriority="high" decoding="async" />
+            <img class="s2-city__img media-img" data-media-img src="${cityImage}" alt="${cityAwake ? "شهر سازنده‌ها پس از پیروزی: برج چشم‌وگوش روشن، مه کنار رفته، روبو و مَش ربات و شهروندان ربات در حال عبور امن از گذرگاه" : completed ? "شهر سازنده‌ها هنوز در مه و تاریکی است؛ برج اول و گذرگاه آن روشن شده اما بقیهٔ شهر خاموش است و روبوی روشن و مَش ربات کنار هم ایستاده‌اند" : "نقشهٔ شهر سازنده‌ها در آغاز: شهر ربات‌های متروکه در مه و تاریکی، برج چشم‌وگوش خاموش و خیابان‌های خراب؛ روبو روشن و درخشان و مَش ربات کنار او"}" width="1600" height="900" fetchpriority="high" decoding="async" />
             ${mediaLoaderHTML()}
             ${mediaErrorHTML()}
-            ${completed ? "" : `<span class="s2-fog s2-fog--a" aria-hidden="true"></span><span class="s2-fog s2-fog--b" aria-hidden="true"></span><span class="s2-city__robo-glow" aria-hidden="true"></span>`}
+            ${cityAwake ? "" : `<span class="s2-fog s2-fog--a" aria-hidden="true"></span><span class="s2-fog s2-fog--b" aria-hidden="true"></span><span class="s2-city__robo-glow" aria-hidden="true"></span>`}
             <div class="s2-city__systems" aria-label="سامانه‌های روشن‌شدهٔ شهر">${citySystemsHTML}</div>
-            <span class="s2-city__badge ${completed ? "is-awake" : ""}">${completed ? "✦ شهر بیدار و امن" : "☾ شهر خاموش در مه"}</span>
+            <span class="s2-city__badge ${cityAwake ? "is-awake" : ""}">${cityAwake ? "✦ شهر بیدار و امن" : completed ? "◐ در مسیر روشن‌شدن شهر" : "☾ شهر خاموش در مه"}</span>
           </div>
           <div class="s2-city__plate">
-            <strong>${completed ? "برج چشم‌وگوش روشن شد؛ شهر زنده و امن است." : "برج چشم‌وگوش خاموش است؛ شهر در مه و تاریکی منتظر توست."}</strong>
-            <span>${completed ? "چراغ‌ها روشن‌اند، مه کنار رفته و شهروندان ربات امن از گذرگاه رد می‌شوند." : "روبو همچنان روشن و درخشان است؛ با مَش ربات همراه شو و مأموریت اول را شروع کن."}</span>
-            <span class="s2-city__systems-count" data-s2-city-progress><b>${toFa(onlineSystemCount)} از ${toFa(availableMissions)}</b> مأموریت آماده انجام شده است؛ مأموریت‌های بعدی به‌زودی اضافه می‌شوند.</span>
+            <strong>${cityAwake ? "برج چشم‌وگوش روشن شد؛ شهر زنده و امن است." : completed ? "مأموریت اول انجام شد؛ بقیهٔ شهر هنوز در تاریکی منتظر است." : "برج چشم‌وگوش خاموش است؛ شهر در مه و تاریکی منتظر توست."}</strong>
+            <span>${cityAwake ? "چراغ‌ها روشن‌اند، مه کنار رفته و شهروندان ربات امن از گذرگاه رد می‌شوند." : completed ? "روبو روشن و درخشان است؛ با کامل‌شدن مأموریت‌های واقعی بعدی، بخش‌های بیشتری از شهر روشن می‌شود." : "روبو همچنان روشن و درخشان است؛ با مَش ربات همراه شو و مأموریت اول را شروع کن."}</span>
+            <span class="s2-city__systems-count" data-s2-city-progress><b>${toFa(onlineSystemCount)} از ${toFa(totalMissions)}</b> مأموریت شهر کامل شده است؛ مأموریت‌های ۲ تا ۷ به‌زودی اضافه می‌شوند.</span>
           </div>
         </section>
 
@@ -2828,6 +2838,14 @@
             <p class="panel__text">${toFa(offlineCount)} قسمت برای مشاهدهٔ آفلاین ذخیره شده است.</p>
             <div class="panel-actions">
               <button class="btn btn--ghost btn--sm" type="button" data-clear-offline>پاک کردن محتوای ذخیره‌شده</button>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h2 class="panel__title">${ICONS.spark} حالت بررسی / مهمان</h2>
+            <p class="panel__text">برای آزمودن مسیرهای فصل دوم بدون دست‌زدن به پیشرفت واقعی کودک، حالت مهمان را باز کن. داده‌های این حالت در ذخیرهٔ جداگانه می‌مانند و با بستن تب پاک می‌شوند.</p>
+            <div class="panel-actions">
+              <a class="btn btn--ghost btn--sm" href="mission1.html?review=guest">باز کردن مأموریت اول در حالت مهمان</a>
             </div>
           </section>
 

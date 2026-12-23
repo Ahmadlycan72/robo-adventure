@@ -11,8 +11,38 @@
   const KEYS = {
     products: "robo:s2:products:v1",
     progress: "robo:s2:progress:v1",
-    mediaCache: "robo-trial-media-v7",
+    mediaCache: "robo-trial-media-v8",
   };
+  const REVIEW_SESSION_KEY = "robo:s2:review-mode";
+
+  /* حالت بررسی/مهمان: با ?review=1 (یا guest) فعال می‌شود، در همان تب می‌ماند و همهٔ
+     داده‌های فصل دوم را در کلیدهای جداگانهٔ :review ذخیره می‌کند تا پیشرفت واقعی دست‌نخورده بماند. */
+  /* در زمان بارگذاری اسکریپت خوانده می‌شود؛ چون app.js ممکن است پارامتر review را از نشانی پاک کند. */
+  let reviewModeActive = (function () {
+    try {
+      const search = (global.location && global.location.search) || "";
+      const flag = new URLSearchParams(search).get("review");
+      if (flag === "1" || flag === "guest" || flag === "review" || flag === "true") {
+        if (global.sessionStorage) global.sessionStorage.setItem(REVIEW_SESSION_KEY, "1");
+        return true;
+      }
+      if (flag === "0" || flag === "off" || flag === "false") {
+        if (global.sessionStorage) global.sessionStorage.removeItem(REVIEW_SESSION_KEY);
+        return false;
+      }
+      return !!(global.sessionStorage && global.sessionStorage.getItem(REVIEW_SESSION_KEY) === "1");
+    } catch (error) {
+      return false;
+    }
+  })();
+
+  function isReviewMode() {
+    return reviewModeActive;
+  }
+
+  function storageKey(base) {
+    return isReviewMode() ? String(base) + ":review" : String(base);
+  }
 
   /* هفت سامانهٔ فصل دوم: فقط مأموریت ۱ ساخته شده است؛ بقیه قفل «در ساخت»اند و محتوای جعلی ندارند. */
   const SYSTEM_DEFS = [
@@ -196,12 +226,12 @@
 
   /* ---------- پیشرفت، محصول‌ها و اثر شهر ---------- */
   function getProducts() {
-    const raw = readJSON(KEYS.products, []);
+    const raw = readJSON(storageKey(KEYS.products), []);
     return Array.isArray(raw) ? raw.filter((p) => p && typeof p === "object" && typeof p.name === "string") : [];
   }
 
   function getProgress() {
-    const raw = readJSON(KEYS.progress, null);
+    const raw = readJSON(storageKey(KEYS.progress), null);
     const progress = {
       version: 1,
       completed: {},
@@ -219,7 +249,7 @@
       const p = products.find((item) => item.id === "m1");
       progress.completed.m1 = { completedAt: p.completedAt || null, productId: "m1" };
     }
-    const legacyState = readJSON("robo:s2:m1:tower:v2", null);
+    const legacyState = readJSON(storageKey("robo:s2:m1:tower:v2"), null);
     if (legacyState && legacyState.completed === true && !progress.completed.m1) {
       progress.completed.m1 = { completedAt: legacyState.completedAt || null, productId: "m1" };
     }
@@ -249,18 +279,19 @@
     if (!product.id) product.id = mission.id;
     if (!product.completedAt) product.completedAt = now;
     const nextProducts = [product].concat(products.filter((item) => item.id !== product.id)).slice(0, 50);
-    const productsOk = writeJSON(KEYS.products, nextProducts);
+    const productsOk = writeJSON(storageKey(KEYS.products), nextProducts);
 
     const progress = getProgress();
     progress.completed[mission.id] = { completedAt: product.completedAt, productId: product.id };
     progress.updatedAt = now;
-    const progressOk = writeJSON(KEYS.progress, progress);
+    const progressOk = writeJSON(storageKey(KEYS.progress), progress);
 
-    /* تایمر روزانهٔ فصل دوم جدا از تایمر فصل اول است و فقط برای مأموریت بعدی تنظیم می‌شود. */
+    /* تایمر روزانهٔ فصل دوم جدا از تایمر فصل اول است و فقط برای مأموریت بعدی تنظیم می‌شود.
+       در حالت بررسی/مهمان تایمر واقعی تنظیم نمی‌شود. */
     let timer = null;
     const access = global.RoboSeason2Access;
     const nextMission = getNextMission(mission.id);
-    if (access && nextMission && typeof access.startDailyTimer === "function" && access.policy && access.policy().dailyTimerEnabled !== false) {
+    if (!isReviewMode() && access && nextMission && typeof access.startDailyTimer === "function" && access.policy && access.policy().dailyTimerEnabled !== false) {
       timer = access.startDailyTimer(mission.id, nextMission.id);
     }
     return { ok: productsOk && progressOk, products: nextProducts, progress, timer };
@@ -701,6 +732,7 @@
       clear: clearMediaCache,
     },
     runtime: { create: createRuntime },
+    review: { active: isReviewMode, storageKey },
     helpers: { esc, fa, clamp, hashString, mulberry32, seededShuffle, randomSeed, freshSeed },
   };
 })(window);

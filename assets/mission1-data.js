@@ -264,7 +264,7 @@
         },
         {
           "id": "c4-real-speed-time",
-          "icon": "♿",
+          "icon": "🤖",
           "correct": true,
           "cost": [
             0,
@@ -1453,7 +1453,7 @@
     },
     {
       "id": "slowCitizen",
-      "icon": "♿",
+      "icon": "🤖",
       "label": "وقتی شهروند ربات کندتر عبور می‌کند",
       "card": "وقتی شهروند ربات کندتر عبور می‌کند",
       "short": "وقتی شهروند ربات کند عبور می‌کند"
@@ -1581,7 +1581,7 @@
     },
     {
       "id": "wheelchair",
-      "icon": "♿",
+      "icon": "🤖",
       "title": "شهروند ربات ویلچرنشین",
       "text": "شهروند ربات ویلچرنشین آرام‌آرام وارد گذرگاه می‌شود.",
       "img": "assets/s2/event-wheelchair.webp",
@@ -1816,7 +1816,7 @@
     "assets/s2/event-child-ball.webp",
     "assets/s2/event-wheelchair.webp",
     "assets/s2/event-leaves.webp",
-    "assets/s2/scene-awake.webp"
+    "assets/s2/scene-rain-alert.webp"
   ],
   "RESERVE": {
     "coins": 2,

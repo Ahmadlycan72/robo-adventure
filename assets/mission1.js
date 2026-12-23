@@ -13,8 +13,9 @@
   }
 
   const S2 = window.RoboSeason2 || null;
-  const STORAGE_KEY = "robo:s2:m1:tower:v2";
-  const PRODUCTS_KEY = "robo:s2:products:v1";
+  const REVIEW_MODE = !!(S2 && S2.review && typeof S2.review.active === "function" && S2.review.active());
+  const STORAGE_KEY = "robo:s2:m1:tower:v2" + (REVIEW_MODE ? ":review" : "");
+  const PRODUCTS_KEY = "robo:s2:products:v1" + (REVIEW_MODE ? ":review" : "");
   const TOTAL_SECTIONS = D.SECTIONS.length;
   const TOTAL_COINS = D.TOTALS.coins;
   const TOTAL_ENERGY = D.TOTALS.energy;
@@ -35,6 +36,7 @@
   let storageOk = true;
   let speechActive = false;
   let speechRun = 0;
+  let currentAudio = null;
 
   /* ---------- ابزارهای پایه ---------- */
   const esc = (value = "") =>
@@ -196,10 +198,11 @@
   function registerMissionMeta() {
     if (!S2 || !S2.missions || typeof S2.missions.register !== "function") return;
     try {
+      const audioUrls = window.ROBO_M1_AUDIO && window.ROBO_M1_AUDIO.clips ? Object.values(window.ROBO_M1_AUDIO.clips) : [];
       S2.missions.register({
         id: "m1",
         built: true,
-        media: Array.isArray(D.MISSION_MEDIA) ? D.MISSION_MEDIA.slice() : [],
+        media: (Array.isArray(D.MISSION_MEDIA) ? D.MISSION_MEDIA.slice() : []).concat(audioUrls),
         shapes: "sensor-rule",
       });
     } catch (error) {
@@ -282,6 +285,7 @@
       draft: [],
       simIndex: 0,
       simPredictions: {},
+      simLocked: {},
       hints: {},
       prediction: [],
       transfer: { answers: {}, submitted: false },
@@ -302,6 +306,16 @@
       if (typeof chosen !== "string") continue;
       const valid = ev.predict && Array.isArray(ev.predict.options) && ev.predict.options.some((item) => item.id === chosen);
       if (valid) out[ev.id] = chosen;
+    }
+    return out;
+  }
+
+  function normalizeSimLocked(raw, level) {
+    const out = {};
+    if (!raw || typeof raw !== "object") return out;
+    const events = simEventsForLevel(level);
+    for (const ev of events) {
+      if (raw[ev.id] === true) out[ev.id] = true;
     }
     return out;
   }
@@ -376,6 +390,7 @@
       : raw.success
         ? "success"
         : "single";
+    const level = raw.level === 2 ? 2 : 1;
     return {
       success: raw.success,
       chaos,
@@ -386,8 +401,9 @@
       spentCoins: clamp(parseInt(raw.spentCoins, 10) || 0, 0, TOTAL_COINS),
       spentEnergy: clamp(parseInt(raw.spentEnergy, 10) || 0, 0, TOTAL_ENERGY),
       prediction,
+      simPredictions: normalizeSimPredictions(raw.simPredictions, level),
       attempt: Math.max(1, parseInt(raw.attempt, 10) || 1),
-      level: raw.level === 2 ? 2 : 1,
+      level,
     };
   }
 
@@ -419,6 +435,7 @@
       const events = simEventsForLevel(out.level);
       out.simIndex = clamp(parseInt(parsed.simIndex, 10) || 0, 0, events.length - 1);
       out.simPredictions = normalizeSimPredictions(parsed.simPredictions, out.level);
+      out.simLocked = normalizeSimLocked(parsed.simLocked, out.level);
       out.hints = normalizeHints(parsed.hints);
       out.prediction = Array.isArray(parsed.prediction)
         ? D.PREDICTIONS.filter((p) => parsed.prediction.indexOf(p.id) !== -1).map((p) => p.id)
@@ -512,8 +529,17 @@
     const note = document.getElementById("storageNote");
     if (note) {
       note.textContent = storageOk
-        ? "ذخیرهٔ خودکار مأموریت روی همین دستگاه روشن است."
+        ? REVIEW_MODE
+          ? "حالت بررسی/مهمان: ذخیرهٔ خودکار فقط در ذخیرهٔ جداگانهٔ همین بررسی انجام می‌شود و پیشرفت اصلی تغییر نمی‌کند."
+          : "ذخیرهٔ خودکار مأموریت روی همین دستگاه روشن است."
         : "ذخیرهٔ خودکار در این مرورگر ممکن نیست؛ تا وقتی این صفحه باز است می‌توانی ادامه بدهی.";
+    }
+    const banner = document.getElementById("reviewBanner");
+    if (banner) {
+      banner.hidden = !REVIEW_MODE;
+      banner.innerHTML = REVIEW_MODE
+        ? '<b>حالت بررسی/مهمان فعال است.</b> تغییرات فقط در ذخیرهٔ جداگانهٔ همین بررسی می‌ماند و پیشرفت اصلی دست‌نخورده است. <a href="mission1.html?review=0">خروج از حالت بررسی</a>'
+        : "";
     }
   }
 
@@ -654,26 +680,36 @@
     }));
     const completeCount = report.filter((row) => row.status === "complete").length;
     const mistakeCount = result && Array.isArray(result.mistakes) ? result.mistakes.length : 0;
-    const semi = !hasDanger && completeCount >= 5 && mistakeCount <= 4;
+    /* درجهٔ میانی: وقتی بیشتر بخش‌ها (۵ بخش یا بیشتر) کامل شده‌اند، شهر نیمه‌روشن است؛
+       مسیر پرخطا با بخش‌های کامل کمتر، شهر آشفته/خاموش می‌گیرد. شروع دوباره در هر دو لازم است. */
+    const semi = completeCount >= 5;
     if (semi) {
+      const errorKind = hasDanger
+        ? "یک اشتباه مهم و خطرناک"
+        : mistakeCount === 1
+          ? "یک اشتباه کم‌خطر"
+          : "چند اشتباه";
+      const errorTail = hasDanger
+        ? "شهروند ربات در گذرگاه در خطر است یا شهر بی‌اعتماد شده است"
+        : "چند خطای طراحی هنوز در شهر دیده می‌شود";
       return {
         grade: "semi",
         icon: "◐",
         label: "درجهٔ شهر: نیمه‌روشن / ناتمام",
         title: "شهر نیمه‌روشن و ناتمام ماند",
-        desc: `بیشتر بخش‌ها (${fa(completeCount)} بخش از ${fa(totalSectionsCount(report))}) کامل شدند، اما ${mistakeCount === 1 ? "یک اشتباه کم‌خطر" : "چند اشتباه کم‌خطر"} هنوز در طراحی مانده است؛ شهر کامل روشن نشده و مأموریت باید از اول شروع شود. کارهای درستت در گزارش پایانی دیده شده‌اند.`,
-        image: "assets/s2/scene-awake.webp",
-        alt: "شهر سازنده‌ها در نیمه‌روشنی؛ بخشی از چراغ‌ها روشن و بخشی خاموش است و روبو و مَش ربات کنار هم به شهر نگاه می‌کنند.",
+        desc: `بیشتر بخش‌ها (${fa(completeCount)} بخش از ${fa(totalSectionsCount(report))}) کامل شدند، اما ${errorKind} در طراحی مانده است و ${errorTail}؛ شهر هنوز تاریک و ناتمام است و مأموریت باید از اول شروع شود. کارهای درستت در گزارش پایانی دیده شده‌اند.`,
+        image: "assets/s2/scene-rain-alert.webp",
+        alt: "شهر سازنده‌ها در شب و باران تاریک و ناتمام است؛ روبوی روشن و درخشان و مَش ربات در خیابان کنار برج خاموش ایستاده‌اند.",
       };
     }
     return {
       grade: "chaotic",
       icon: "⚠️",
-      label: "درجهٔ شهر: آشفته",
-      title: "شهر آشفته شد",
+      label: "درجهٔ شهر: آشفته / خاموش",
+      title: "شهر آشفته و خاموش شد",
       desc: hasDanger
         ? "اشتباه خطرناک در طراحی مانده است؛ شهروند ربات در گذرگاه در خطر است یا شهر بی‌اعتماد و ناآرام شده است. این وضعیت برای شهر امن نیست و مأموریت باید از اول شروع شود."
-        : `چند اشتباه روی هم انباشته شده‌اند؛ فقط ${fa(completeCount)} بخش از ${fa(totalSectionsCount(report))} بخش کامل است و صف‌ها، هشدارهای اشتباه و سردرگمی شهروندان ربات دیده می‌شود. مأموریت باید از اول شروع شود.`,
+        : `چند اشتباه روی هم انباشته شده‌اند؛ فقط ${fa(completeCount)} بخش از ${fa(totalSectionsCount(report))} بخش کامل است و صف‌ها، هشدارهای اشتباه و سردرگمی شهروندان ربات دیده می‌شود. شهر خاموش و آشفته است و مأموریت باید از اول شروع شود.`,
       image: ASSETS.chaoticCity,
       alt: D.CONSEQUENCES[11].alt,
     };
@@ -700,6 +736,17 @@
 
   function stopSpeech() {
     speechRun += 1;
+    if (currentAudio) {
+      try {
+        currentAudio.pause();
+        currentAudio.onended = null;
+        currentAudio.onerror = null;
+        if (typeof currentAudio.removeAttribute === "function") currentAudio.removeAttribute("src");
+      } catch (error) {
+        /* نادیده بگیر */
+      }
+      currentAudio = null;
+    }
     try {
       if (window.speechSynthesis && typeof window.speechSynthesis.cancel === "function") window.speechSynthesis.cancel();
     } catch (error) {
@@ -713,7 +760,136 @@
     return `${fa(opt.cost[0])} سکه و ${fa(opt.cost[1])} واحد انرژی`;
   }
 
+  function clipURL(key) {
+    const manifest = window.ROBO_M1_AUDIO;
+    if (!manifest || !manifest.clips || !key) return "";
+    const value = manifest.clips[key];
+    return typeof value === "string" && value ? value : "";
+  }
+
+  /* صف فایل‌های صوتی ضبط‌شده برای صفحهٔ فعلی؛ ترتیب گزینه‌ها با ترتیب نمایش‌داده‌شده یکی است. */
+  function audioQueueForPhase() {
+    if (state.phase === "intro") return ["intro.story"];
+    if (state.phase === "section") {
+      const section = sectionById(state.step);
+      if (!section) return [];
+      const keys = [`sec${section.id}.q.${state.level}`];
+      for (const id of orderForSection(section)) {
+        const opt = optionById(section, id);
+        if (!opt) continue;
+        const arr = opt.texts[state.level] || opt.texts[1];
+        const index = variantIndex(opt) % arr.length;
+        keys.push(`sec${section.id}.o.${opt.id}.${state.level}.${index}`);
+      }
+      return keys;
+    }
+    if (state.phase === "simulator") {
+      const events = simEventsForLevel(state.level);
+      const ev = events[clamp(state.simIndex, 0, events.length - 1)];
+      if (!ev) return [];
+      const keys = [`sim.${ev.id}.event`];
+      for (const opt of (ev.predict && ev.predict.options) || []) keys.push(`sim.${ev.id}.opt.${opt.id}`);
+      return keys;
+    }
+    if (state.phase === "prediction") {
+      const keys = [`pred.q.${state.level}`];
+      for (const pred of D.PREDICTIONS) keys.push(`pred.o.${pred.id}.${state.level}`);
+      return keys;
+    }
+    if (state.phase === "final" && state.lastResult) {
+      const result = state.lastResult;
+      const report = sectionReport();
+      const grade = cityGrade(result, report);
+      const keys = [`final.grade.${grade.grade}`];
+      for (const row of report) keys.push(`final.section.${row.section.id}.${row.status}`);
+      keys.push("final.closing");
+      return keys;
+    }
+    return [];
+  }
+
+  function playAudioQueue(keys) {
+    const urls = (keys || []).map(clipURL).filter(Boolean);
+    if (!urls.length || typeof window.Audio !== "function") return false;
+    const run = ++speechRun;
+    const finish = () => {
+      if (run !== speechRun) return;
+      currentAudio = null;
+      updateSpeechUI(false);
+      setSpeechStatus("خواندن متن تمام شد.");
+    };
+    const fallback = () => {
+      if (run !== speechRun) return;
+      currentAudio = null;
+      const text = buildSpeechText();
+      if (text) speakBrowserText(text);
+      else {
+        updateSpeechUI(false);
+        setSpeechStatus("خواندن صوتی در این مرورگر در دسترس نیست.");
+      }
+    };
+    let audio = currentAudio;
+    if (!audio) {
+      try {
+        audio = new window.Audio();
+        currentAudio = audio;
+      } catch (error) {
+        fallback();
+        return;
+      }
+    }
+    const playAt = (index) => {
+      if (run !== speechRun) return;
+      if (index >= urls.length) {
+        finish();
+        return;
+      }
+      let started = false;
+      audio.onended = () => {
+        if (run !== speechRun) return;
+        playAt(index + 1);
+      };
+      audio.onerror = () => {
+        if (run !== speechRun) return;
+        if (index === 0 && !started) fallback();
+        else playAt(index + 1);
+      };
+      try {
+        audio.src = urls[index];
+        if (typeof audio.load === "function") audio.load();
+        const pending = audio.play();
+        if (pending && typeof pending.then === "function") {
+          pending.then(() => { started = true; }).catch(() => {
+            if (run !== speechRun) return;
+            if (index === 0 && !started) fallback();
+            else playAt(index + 1);
+          });
+        } else {
+          started = true;
+        }
+      } catch (error) {
+        if (index === 0) fallback();
+        else playAt(index + 1);
+      }
+    };
+    updateSpeechUI(true);
+    setSpeechStatus("در حال خواندن با صدای فارسی…");
+    playAt(0);
+    return true;
+  }
+
   function buildSpeechText() {
+    if (state.phase === "intro") {
+      return "مأموریت اول فصل دوم، برج چشم و گوش شهر. شهر سازنده‌ها در مه و تاریکی فرو رفته و برج خاموش است. روبو روشن و درخشان است و مش ربات همراه توست. هدف این مأموریت این است که یاد بگیری چطور یک سامانهٔ هوش مصنوعی را طوری بچینی که نیاز شهروندان ربات را ببیند، اشتباه‌هایش را کم کند، حریم خصوصی‌شان را نگه دارد و برای نگهداری‌اش بودجه کنار بگذارد. برای نگهداری برج دست‌کم دو سکه و یک واحد انرژی نگه دار.";
+    }
+    if (state.phase === "final" && state.lastResult) {
+      const report = sectionReport();
+      const grade = cityGrade(state.lastResult, report);
+      const parts = [grade.title + ".", grade.desc, "گزارش بخش‌ها:"];
+      report.forEach((row) => parts.push(`بخش ${fa(row.section.id)}، ${row.section.short}: ${row.label}.`));
+      parts.push("برای دیدن جزئیات هر بخش، همین صفحه را بخوان. اگر اشتباهی مانده باشد، مأموریت از اول شروع می‌شود.");
+      return parts.join(" ");
+    }
     if (state.phase === "section") {
       const section = sectionById(state.step);
       if (!section) return "";
@@ -749,17 +925,11 @@
     return "";
   }
 
-  function speakCurrent() {
-    if (speechActive) {
-      stopSpeech();
-      return;
-    }
-    const text = buildSpeechText();
-    if (!text) return;
+  function speakBrowserText(text) {
     const synth = window.speechSynthesis;
     if (!synth || typeof window.SpeechSynthesisUtterance !== "function") {
-      setSpeechStatus("خواندن صوتی در این مرورگر پشتیبانی نمی‌شود.");
       updateSpeechUI(false);
+      setSpeechStatus("خواندن صوتی در این مرورگر در دسترس نیست؛ متن پرسش و گزینه‌ها در همین صفحه آمده است.");
       return;
     }
     try {
@@ -780,7 +950,7 @@
       } catch (error) {
         /* بدون انتخاب صدا ادامه بده */
       }
-      const readingText = hasFaVoice ? "در حال خواندن…" : "در حال خواندن با قابلیت مرورگر؛ صدای فارسی روی این دستگاه پیدا نشد.";
+      const readingText = hasFaVoice ? "در حال خواندن…" : "فایل صوتی در دسترس نبود؛ خواندن با قابلیت مرورگر انجام می‌شود (صدای فارسی روی دستگاه پیدا نشد).";
       utterance.onstart = () => {
         if (run !== speechRun) return;
         setSpeechStatus(readingText);
@@ -789,20 +959,31 @@
       utterance.onend = () => {
         if (run !== speechRun) return;
         updateSpeechUI(false);
-        setSpeechStatus(hasFaVoice ? "" : "خواندن با قابلیت مرورگر انجام شد؛ برای صدای طبیعی فارسی، صدای فارسی روی دستگاه لازم است.");
+        setSpeechStatus(hasFaVoice ? "خواندن متن تمام شد." : "خواندن با قابلیت مرورگر انجام شد؛ برای صدای طبیعی فارسی، فایل صوتی یا صدای فارسی روی دستگاه لازم است.");
       };
       utterance.onerror = () => {
         if (run !== speechRun) return;
         updateSpeechUI(false);
-        setSpeechStatus("خواندن صوتی در این مرورگر در دسترس نیست.");
+        setSpeechStatus("خواندن صوتی در این مرورگر در دسترس نیست؛ متن پرسش و گزینه‌ها در همین صفحه آمده است.");
       };
       updateSpeechUI(true);
       setSpeechStatus(readingText);
       synth.speak(utterance);
     } catch (error) {
       updateSpeechUI(false);
-      setSpeechStatus("خواندن صوتی در این مرورگر در دسترس نیست.");
+      setSpeechStatus("خواندن صوتی در این مرورگر در دسترس نیست؛ متن پرسش و گزینه‌ها در همین صفحه آمده است.");
     }
+  }
+
+  function speakCurrent() {
+    if (speechActive) {
+      stopSpeech();
+      return;
+    }
+    if (playAudioQueue(audioQueueForPhase())) return;
+    const text = buildSpeechText();
+    if (!text) return;
+    speakBrowserText(text);
   }
 
   /* ---------- قطعه‌های مشترک رابط ---------- */
@@ -895,10 +1076,12 @@
   }
 
   function parentNoteHTML() {
-    return `<details class="parent-note">
-      <summary>نکتهٔ والدین</summary>
-      <p>در این مأموریت فرزند شما با نقش سنسورها، تبدیل داده به تصمیم، خطای سامانه، حریم خصوصی، دسترس‌پذیری و تصمیم‌گیری هنگام تردید آشنا می‌شود. هدف این است که بدون راهنمای وسط مأموریت فکر کند و از پیامدها یاد بگیرد؛ تکرار تلاش بخشی از یادگیری است و تعداد تلاش‌ها رتبه‌بندی یا باعث کم‌شدن نشان نمی‌شود. همهٔ اهالی شهر ربات‌اند و همراه روبو، مَش ربات است.</p>
-    </details>`;
+    return `<aside class="parent-area" aria-label="یادداشت برای والدین">
+      <details class="parent-note parent-note--separate">
+        <summary>یادداشت برای والدین (بزرگسالان)</summary>
+        <p>فرزند شما در این مأموریت با نقش سنسورها، تبدیل داده به تصمیم، خطای سامانه، حریم خصوصی، دسترس‌پذیری و تصمیم‌گیری در تردید آشنا می‌شود. او بدون بازخورد فوری فکر می‌کند، پیامد انتخاب‌ها را در پایان می‌بیند و یادگیری را در تمرین انتقال به کار می‌برد. تکرار تلاش بخشی از یادگیری است و تعداد تلاش‌ها رتبه‌بندی یا کم‌کردن نشان ندارد. همهٔ اهالی شهر ربات‌اند و همراه روبو، مَش ربات است.</p>
+      </details>
+    </aside>`;
   }
 
   function partnerRowHTML() {
@@ -1144,6 +1327,8 @@
       <p class="eyebrow">فصل دوم · شهر سازنده‌ها · مأموریت اول</p>
       <h1 id="introTitle" data-autofocus>برج چشم‌وگوش شهر</h1>
       <p class="lead">شهر سازنده‌ها در مه و تاریکی فرو رفته و برج چشم‌وگوش خاموش است. روبو روشن و درخشان است و مَش ربات همراه توست. با طراحی، آزمایش و نگهداری برج، گذرگاه شهروندان ربات را امن کن و شهر را دوباره بیدار کن.</p>
+      <button type="button" class="btn btn--ghost btn--sm speak-btn intro-listen" data-action="speak" data-speak-idle="شنیدن معرفی مأموریت" aria-label="شنیدن معرفی مأموریت"><span aria-hidden="true">🔊</span> <span id="speakLabel">شنیدن معرفی مأموریت</span></button>
+      <p class="speech-status" id="speechStatus" role="status" aria-live="polite"></p>
       <figure class="hero-city media-frame is-loading" data-media-frame>
         <img class="media-img" data-media-img src="${ASSETS.darkCity}" alt="شهر ربات‌های سازنده در مه و تاریکی؛ برج چشم‌وگوش خاموش است و روبوی روشن و درخشان و مَش ربات در آغاز شهر ایستاده‌اند." width="1600" height="900" fetchpriority="high" decoding="async" />
         ${mediaLoaderHTML()}
@@ -1259,9 +1444,10 @@
     const isLast = index === events.length - 1;
     const predict = ev.predict || { question: "فکر می‌کنی برج اینجا چه چیزی را می‌بیند؟", options: [] };
     const chosen = state.simPredictions[ev.id] || "";
+    const locked = !!state.simLocked[ev.id];
     const predictCards = (predict.options || []).map((opt) => {
       const selected = chosen === opt.id;
-      return `<button type="button" class="option-card option-card--sim${selected ? " is-selected" : ""}" data-action="sim-predict" data-choice-id="${esc(opt.id)}" aria-pressed="${selected ? "true" : "false"}">
+      return `<button type="button" class="option-card option-card--sim${selected ? " is-selected" : ""}" data-action="sim-predict" data-choice-id="${esc(opt.id)}" aria-pressed="${selected ? "true" : "false"}" ${locked ? "disabled" : ""}>
         <span class="option-body">
           <span class="option-text">${esc(opt.label)}</span>
           <span class="option-foot"><span class="option-mark">${optionMarkHTML(selected)}</span></span>
@@ -1298,11 +1484,10 @@
         <div class="options-grid options-grid--sim">${predictCards}</div>
       </div>
       <div class="sim-nav">
-        <button type="button" class="btn btn--ghost" data-action="sim-prev" ${index === 0 ? "disabled" : ""}>رویداد قبلی</button>
-        <button type="button" class="btn btn--primary" id="simNextBtn" data-action="sim-next" ${chosen ? "" : "disabled"}>${isLast ? "پایان شبیه‌ساز و ادامه به بخش ۷" : "رویداد بعدی"}</button>
+        <button type="button" class="btn btn--primary btn--block btn--lg" id="simNextBtn" data-action="sim-next" ${chosen ? "" : "disabled"}>${isLast ? "پایان شبیه‌ساز و ادامه به بخش ۷" : "ثبت پیش‌بینی و رفتن به رویداد بعدی"}</button>
       </div>
-      <p class="confirm-note" id="simNextNote">${chosen ? "پیش‌بینی این رویداد ثبت شد؛ می‌توانی به رویداد بعدی بروی." : "برای رفتن به رویداد بعدی، یکی از پیش‌بینی‌های این رویداد را انتخاب کن."}</p>
-      <p class="fixed-note">در این مرحله هیچ نتیجه یا داوری‌ای ثبت نمی‌شود؛ فقط رویدادها را می‌بینی و پیش‌بینی می‌کنی. پیش‌بینی‌ها و پیش‌بینی پایانی در مرحلهٔ آخر با پیامدهای واقعی مقایسه می‌شوند.</p>
+      <p class="confirm-note" id="simNextNote">${chosen ? "پیش‌بینی این رویداد ثبت شد؛ با رفتن به رویداد بعدی، این پیش‌بینی قفل می‌شود و دیگر قابل ویرایش نیست." : "برای رفتن به رویداد بعدی، یکی از پیش‌بینی‌های این رویداد را انتخاب کن. بعد از رفتن به رویداد بعدی، پیش‌بینی قبلی قفل می‌شود."}</p>
+      <p class="fixed-note">در این مرحله هیچ نتیجه یا داوری‌ای ثبت نمی‌شود؛ فقط رویدادها را می‌بینی و پیش‌بینی می‌کنی. برگشت به رویداد قبلی وجود ندارد و پیش‌بینی‌ها در مرحلهٔ آخر با پیامد واقعی همان رویداد مقایسه می‌شوند.</p>
     </section>`;
   }
 
@@ -1369,42 +1554,126 @@
     );
   }
 
+  /* وضعیت واقعی هر رویداد بر اساس سنسورها و قانون‌های مرتبط همان رویداد محاسبه می‌شود. */
+  function simSetupFromSelections() {
+    const has = (sectionId, optId) => selectedIdsOf(sectionId).indexOf(optId) !== -1;
+    const motion = has(2, "s3-motion");
+    const compare = has(3, "r4-compare-two");
+    const leafTest = has(6, "t6-leaves-birds");
+    return {
+      rainLight: has(2, "s2-rain-light"),
+      anonCount: has(2, "s4-anon-count"),
+      distance: has(2, "s6-distance"),
+      motion,
+      compare,
+      leafTest,
+      motionReviewed: motion && compare && leafTest,
+      yellow: has(3, "r2-yellow-slow"),
+      guard: has(3, "r6-guard-safe-mode"),
+    };
+  }
+
+  function simEventActual(ev, setup) {
+    const safe = (label) => ({ status: "safe", tag: "safe", label });
+    const miss = (tag, label) => ({ status: "miss", tag, label });
+    const alarm = (label) => ({ status: "alarm", tag: "leaves", label });
+    const motionUnreviewed = setup.motion && !setup.motionReviewed;
+    switch (ev.id) {
+      case "cloudShadow":
+        if (motionUnreviewed) return alarm("سایهٔ ابر در حسگر حرکت هشدار اشتباه ساخت و چراغ بیدلیل قرمز ماند.");
+        return safe("سایه را با شهروند اشتباه نگرفت و هشدار بیدلیل نداد.");
+      case "bird":
+        if (motionUnreviewed) return alarm("پرنده در حسگر حرکت هشدار اشتباه ساخت و صف شهر طولانی شد.");
+        return safe("پرنده را از شهروند جدا شناخت و هشدار بیدلیل نداد.");
+      case "childBall":
+        if (!setup.distance) return miss("slowCitizen", "نزدیک‌شدن ربات کودک دیر دیده شد و تغییر مسیر ناگهانی‌اش خطرناک بود.");
+        return safe("ربات کودک از دور دیده شد و برای تغییر مسیر ناگهانی‌اش وقت بود.");
+      case "wheelchair":
+        if (!setup.distance) return miss("slowCitizen", "سرعت آرام شهروند ویلچرنشین دیر سنجیده شد و زمان عبورش کم آمد.");
+        return safe("سرعت آرام شهروند ویلچرنشین سنجیده شد و زمان عبورش کافی بود.");
+      case "heavyRain":
+        if (!setup.rainLight) return miss("fog", "باران شدید دیر فهمیده شد و دید ضعیف برج خطر را دیر نشان داد.");
+        return safe("باران را فهمید و با احتیاط بیشتری تصمیم گرفت.");
+      case "leaves":
+        if (motionUnreviewed) return alarm("برگ‌های زیاد در حسگر حرکت هشدار اشتباه ساختند و چراغ قرمز ماند.");
+        if (setup.motionReviewed) return safe("حسگر حرکت برگ‌ها را دید، اما مقایسهٔ دو نشانه و آزمایش برگ و سایه جلوی هشدار اشتباه را گرفت.");
+        return safe("برگ‌ها روی تصمیم برج اثری نگذاشتند.");
+      case "fogCrowd":
+        if (!setup.rainLight) return miss("fog", "مه دید برج را کم کرد و خطر پنهان دیر دیده شد.");
+        if (!setup.anonCount) return miss("conflict", "چند شهروند هم‌زمان نزدیک بودند و بدون شمارندهٔ حضور، شلوغی دیر سنجیده شد.");
+        if (!setup.compare) return miss("conflict", "نشانه‌های چند شهروند ناهمخوان بودند و بدون مقایسهٔ دو نشانه، تصمیم سخت شد.");
+        return safe("مه با حسگر باران فهمیده شد، تعداد با شمارنده سنجیده شد و نشانه‌ها مقایسه شدند.");
+      case "rainLeaves":
+        if (motionUnreviewed) return alarm("برگ‌های خیس در حسگر حرکت هشدار اشتباه ساختند.");
+        if (!setup.rainLight) return miss("fog", "باران و برگ‌ها هم‌زمان دید برج را کم کردند و خطر دیر دیده شد.");
+        return safe("باران و برگ‌ها با هم مدیریت شدند؛ هشدار اشتباهی ساخته نشد.");
+      case "rainFogCrowd":
+        if (!setup.rainLight) return miss("fog", "باران و مه دید برج را کم کردند و خطر پنهان دیر دیده شد.");
+        if (!setup.anonCount || !setup.compare) return miss("conflict", "در شلوغی بارانی، تعداد و نشانه‌های ناهمخوان به‌درستی سنجیده نشدند.");
+        if (motionUnreviewed) return alarm("در باران و شلوغی، حسگر حرکت هشدار اشتباه ساخت.");
+        return safe("باران و مه فهمیده شد، تعداد سنجیده شد و نشانه‌های ناهمخوان مقایسه شدند.");
+      default:
+        return safe("برج این رویداد را با نشانه‌های موجود مدیریت کرد.");
+    }
+  }
+
   function simPredictionCompareHTML(result) {
-    const events = simEventsForLevel(result.level === 2 ? 2 : state.level);
-    const actualTags = actualConsequenceTags(result);
-    const predicted = state.simPredictions || {};
+    const level = result && result.level === 2 ? 2 : 1;
+    const events = simEventsForLevel(level);
+    const predicted = result && result.simPredictions && typeof result.simPredictions === "object" ? result.simPredictions : {};
+    const predictedKeys = Object.keys(predicted).filter((key) => typeof predicted[key] === "string");
+    if (!predictedKeys.length) {
+      return `<div class="sim-compare">
+        <h4>پیش‌بینی‌های شبیه‌ساز و پیامدهای واقعی</h4>
+        <p class="sim-compare__lead">برای این اجرا پیش‌بینی شبیه‌ساز ذخیره نشده بود؛ مقایسه‌ای هم انجام نمی‌شود.</p>
+      </div>`;
+    }
+    const setup = simSetupFromSelections();
+    let matchedCount = 0;
+    let surpriseCount = 0;
+    let missingCount = 0;
     const rows = events.map((ev, index) => {
       const choiceId = predicted[ev.id];
       const options = ev.predict && Array.isArray(ev.predict.options) ? ev.predict.options : [];
       const choice = options.find((item) => item.id === choiceId);
+      const actual = simEventActual(ev, setup);
       if (!choice) {
-        return `<li class="sim-compare-row"><span class="sim-compare-row__icon" aria-hidden="true">${ev.icon}</span><div><b>${esc(ev.title)}</b><p>برای این رویداد پیش‌بینی ثبت نشده بود.</p></div></li>`;
+        missingCount += 1;
+        return `<li class="sim-compare-row is-missing">
+          <div class="sim-compare-row__head"><span class="sim-compare-row__icon" aria-hidden="true">${ev.icon}</span><b>رویداد ${fa(index + 1)}: ${esc(ev.title)}</b></div>
+          <div class="sim-compare-pair">
+            <div class="sim-compare-cell"><span>پیش‌بینی تو</span><p>برای این رویداد پیش‌بینی ثبت نشده بود.</p></div>
+            <div class="sim-compare-cell sim-compare-cell--actual"><span>پیامد واقعی</span><p>${esc(actual.label)}</p></div>
+          </div>
+          <p class="sim-compare-row__note">برای این رویداد داده‌ای برای مقایسه نیست.</p>
+        </li>`;
       }
-      const matched = choice.tag === "safe" ? actualTags.length === 0 : actualTags.indexOf(choice.tag) !== -1;
+      const matched = choice.tag === actual.tag;
+      if (matched) matchedCount += 1;
+      else surpriseCount += 1;
       let note;
-      if (result.success) {
-        note = choice.tag === "safe"
-          ? "حدس تو با نتیجهٔ واقعی جور بود: برج از این رویداد سالم گذشت."
-          : "در اجرای تو برج از این رویداد سالم گذشت؛ برخلاف حدس تو اینجا غافلگیری رخ نداد.";
-      } else if (matched) {
-        note = "حدس تو با یکی از پیامدهای واقعی این اجرا جور بود.";
-      } else if (actualTags.length === 0) {
-        note = "در این اجرا پیامدی از این رویداد دیده نشد.";
+      if (matched) {
+        note = actual.status === "safe"
+          ? "هم‌خوان بود: برج از این رویداد سالم گذشت."
+          : "هم‌خوان بود: پیش‌بینی تو با پیامد واقعی این رویداد جور درآمد.";
+      } else if (actual.status === "safe") {
+        note = "غافلگیری نبود، اما پیش‌بینی تو خطا را حدس زده بود؛ برج این رویداد را سالم مدیریت کرد.";
       } else {
-        note = "این رویداد با حدس تو جور نبود؛ برایت غافلگیری بود.";
+        note = "اینجا غافلگیری بود: پیامد واقعی با پیش‌بینی تو فرق داشت.";
       }
       return `<li class="sim-compare-row${matched ? " is-match" : " is-surprise"}">
-        <span class="sim-compare-row__icon" aria-hidden="true">${ev.icon}</span>
-        <div>
-          <b>رویداد ${fa(index + 1)}: ${esc(ev.title)}</b>
-          <p><span>پیش‌بینی تو:</span> «${esc(choice.label)}»</p>
-          <p class="sim-compare-row__note">${esc(note)}</p>
+        <div class="sim-compare-row__head"><span class="sim-compare-row__icon" aria-hidden="true">${ev.icon}</span><b>رویداد ${fa(index + 1)}: ${esc(ev.title)}</b></div>
+        <div class="sim-compare-pair">
+          <div class="sim-compare-cell"><span>پیش‌بینی تو</span><p>«${esc(choice.label)}»</p></div>
+          <div class="sim-compare-cell sim-compare-cell--actual"><span>پیامد واقعی</span><p>${esc(actual.label)}</p></div>
         </div>
+        <p class="sim-compare-row__note">${esc(note)}</p>
       </li>`;
     }).join("");
+    const summary = `${fa(matchedCount)} پیش‌بینی هم‌خوان و ${fa(surpriseCount)} غافلگیری${missingCount ? ` و ${fa(missingCount)} رویداد بدون پیش‌بینی` : ""}.`;
     return `<div class="sim-compare">
-      <h4>پیش‌بینی‌های تو در شبیه‌ساز و پیامدهای واقعی</h4>
-      <p class="sim-compare__lead">این مقایسه فقط برای دیدن درست‌حدس‌زدن‌ها و غافلگیری‌هاست و روی نتیجه یا قانون شروع دوباره اثری ندارد.</p>
+      <h4>پیش‌بینی‌های شبیه‌ساز و پیامد واقعی هر رویداد</h4>
+      <p class="sim-compare__lead">${esc(summary)} این مقایسه فقط برای دیدن هم‌خوانی‌ها و غافلگیری‌هاست و روی نتیجه یا قانون شروع دوباره اثری ندارد.</p>
       <ul class="sim-compare-list">${rows}</ul>
     </div>`;
   }
@@ -1571,6 +1840,21 @@
       <p><b>قدم بعدی به زبان تو:</b> <span id="productChildNext">${saved ? `«${esc(w.nextStepText.trim())}»` : "هنوز جملهٔ خودت را ننوشته‌ای."}</span></p>`;
   }
 
+  function resultListenHTML() {
+    return `<div class="result-listen">
+      <button type="button" class="btn btn--ghost btn--sm speak-btn" data-action="speak" data-speak-idle="شنیدن خلاصهٔ نتیجه" aria-label="شنیدن خلاصهٔ نتیجه"><span aria-hidden="true">🔊</span> <span id="speakLabel">شنیدن خلاصهٔ نتیجه</span></button>
+      <p class="speech-status" id="speechStatus" role="status" aria-live="polite"></p>
+    </div>`;
+  }
+
+  function reportCountsText() {
+    const rows = sectionReport();
+    const complete = rows.filter((row) => row.status === "complete").length;
+    const partial = rows.filter((row) => row.status === "partial").length;
+    const needs = rows.filter((row) => row.status === "needs-fix").length;
+    return `${fa(complete)} کامل، ${fa(partial)} نیمه‌کامل، ${fa(needs)} نیازمند اصلاح`;
+  }
+
   function renderSuccess() {
     const result = state.lastResult;
     const spentC = result.spentCoins;
@@ -1581,10 +1865,11 @@
         <strong>${esc(b.name)}</strong>
         <span>${esc(b.desc)}</span>
       </article>`).join("");
-    return `<section class="screen screen--success" aria-labelledby="finalTitle">
+    return `<section class="screen screen--success result-screen" aria-labelledby="finalTitle" data-city-grade="bright">
       <p class="eyebrow">مأموریت کامل شد · پایان موفق</p>
       <h1 id="finalTitle" data-autofocus>${esc(grade.title)}</h1>
       <p class="grade-pill grade-pill--bright"><span aria-hidden="true">${grade.icon}</span> ${esc(grade.label)}</p>
+      ${resultListenHTML()}
       <figure class="outcome-figure outcome-figure--bright media-frame is-loading" data-media-frame>
         <img class="media-img" data-media-img src="${ASSETS.brightCity}" alt="${esc(D.CONSEQUENCES[12].alt)}" width="1600" height="900" fetchpriority="high" decoding="async" />
         ${mediaLoaderHTML()}
@@ -1594,37 +1879,54 @@
       <div class="result-stats">
         <div class="result-stat"><span>سکهٔ ساخت</span><b>${fa(spentC)} از ${fa(TOTAL_COINS)} مصرف شد</b><small>${fa(result.coinsLeft)} سکه برای نگهداری باقی ماند</small></div>
         <div class="result-stat"><span>انرژی شهر</span><b>${fa(spentE)} از ${fa(TOTAL_ENERGY)} مصرف شد</b><small>${fa(result.energyLeft)} واحد برای نگهداری باقی ماند</small></div>
-        <div class="result-stat"><span>نتیجه</span><b>بدون اشتباه مهم</b><small>همهٔ انتخاب‌های درست هفت بخش انجام شد و ذخیرهٔ نگهداری باقی ماند</small></div>
+        <div class="result-stat"><span>نتیجه</span><b>بدون اشتباه مهم</b><small>ذخیرهٔ نگهداری و همهٔ انتخاب‌های درست تأمین شد</small></div>
       </div>
-      ${sectionReportHTML()}
-      ${predictionCompareHTML(result)}
-      ${transferHTML()}
-      <section class="badges-award" aria-labelledby="badgeTitle">
-        <h2 id="badgeTitle">نشان‌های این مأموریت</h2>
-        <div class="badge-grid">${badges}</div>
-        <p class="badges-note">نشان‌های دیگر فصل دوم فقط با مأموریت‌های واقعی بعدی باز می‌شوند و با کامل‌شدن مأموریت اول همه باز نمی‌شوند.</p>
-      </section>
-      <details class="explain-box" open>
-        <summary>چرا این انتخاب‌ها کمک کرد؟</summary>
-        <ol class="explain-list">${explainListHTML()}</ol>
-      </details>
-      <section class="product-save" aria-labelledby="productTitle">
-        <h2 id="productTitle">محصول در کارگاه ذخیره شد</h2>
-        <div class="product-card">
-          <img src="${ASSETS.brightCity}" alt="برج چشم‌وگوش روشن در شهر بیدار؛ روبو و مَش ربات و شهروندان ربات" width="1600" height="900" loading="lazy" decoding="async" />
-          <div>
-            <strong>${esc(D.PRODUCT.name)}</strong>
-            <span class="saved-tag">ذخیره‌شده در کارگاه فصل دوم</span>
-            <p><b>محدودیت واقعی (متن کارگاه):</b> ${esc(D.PRODUCT.limitation)}</p>
-            <p><b>قدم بعدی (متن کارگاه):</b> ${esc(D.PRODUCT.nextStep)}</p>
-            ${workshopChildFieldsHTML()}
-          </div>
-        </div>
-        ${workshopHTML()}
-      </section>
-      <div class="final-actions">
+      <div class="final-actions final-actions--top">
         <a class="btn btn--primary btn--block btn--lg" href="index.html#/season/2">بازگشت به خانهٔ فصل دوم</a>
         <button type="button" class="btn btn--ghost btn--block" data-action="restart-run">شروع دوبارهٔ مأموریت</button>
+      </div>
+      <details class="result-section" open>
+        <summary>گزارش بخش‌ها <span class="result-section__meta">${esc(reportCountsText())}</span></summary>
+        ${sectionReportHTML()}
+      </details>
+      <details class="result-section" open>
+        <summary>پیش‌بینی من و پیامدهای واقعی</summary>
+        ${predictionCompareHTML(result)}
+      </details>
+      <details class="result-section" open>
+        <summary>تمرین انتقال: دروازهٔ کتابخانه</summary>
+        ${transferHTML()}
+      </details>
+      <details class="result-section" open>
+        <summary>کارت کارگاه و محصول من</summary>
+        <section class="product-save" aria-labelledby="productTitle">
+          <h2 id="productTitle">محصول در کارگاه ذخیره شد</h2>
+          <div class="product-card">
+            <img src="${ASSETS.brightCity}" alt="برج چشم‌وگوش روشن در شهر بیدار؛ روبو و مَش ربات و شهروندان ربات" width="1600" height="900" loading="lazy" decoding="async" />
+            <div>
+              <strong>${esc(D.PRODUCT.name)}</strong>
+              <span class="saved-tag">ذخیره‌شده در کارگاه فصل دوم</span>
+              <p><b>محدودیت واقعی (متن کارگاه):</b> ${esc(D.PRODUCT.limitation)}</p>
+              <p><b>قدم بعدی (متن کارگاه):</b> ${esc(D.PRODUCT.nextStep)}</p>
+              ${workshopChildFieldsHTML()}
+            </div>
+          </div>
+          ${workshopHTML()}
+        </section>
+      </details>
+      <details class="result-section">
+        <summary>نشان‌ها و توضیح انتخاب‌های درست</summary>
+        <section class="badges-award" aria-labelledby="badgeTitle">
+          <h2 id="badgeTitle">نشان‌های این مأموریت</h2>
+          <div class="badge-grid">${badges}</div>
+          <p class="badges-note">نشان‌های دیگر فصل دوم فقط با مأموریت‌های واقعی بعدی باز می‌شوند و با کامل‌شدن مأموریت اول همه باز نمی‌شوند.</p>
+        </section>
+        <div class="explain-wrap">
+          <h3>چرا این انتخاب‌ها کمک کرد؟</h3>
+          <ol class="explain-list">${explainListHTML()}</ol>
+        </div>
+      </details>
+      <div class="final-actions final-actions--secondary">
         <button type="button" class="btn btn--text" data-action="choose-level">تغییر سطح و شروع از ابتدا</button>
       </div>
       ${parentNoteHTML()}
@@ -1687,10 +1989,11 @@
     const report = sectionReport();
     const grade = cityGrade(result, report);
     const info = chaosInfo(result.chaos);
-    return `<section class="screen screen--outcome screen--chaos grade-${grade.grade}" aria-labelledby="outcomeTitle" data-city-grade="${grade.grade}">
+    return `<section class="screen screen--outcome screen--chaos result-screen grade-${grade.grade}" aria-labelledby="outcomeTitle" data-city-grade="${grade.grade}">
       <p class="eyebrow">مرحلهٔ آخر · پایان این تلاش</p>
       <h2 id="outcomeTitle" data-autofocus>${esc(grade.title)}</h2>
       <p class="grade-pill grade-pill--${grade.grade}"><span aria-hidden="true">${grade.icon}</span> ${esc(grade.label)}</p>
+      ${resultListenHTML()}
       <figure class="outcome-figure outcome-figure--${grade.grade === "semi" ? "semi" : "chaos"} media-frame is-loading" data-media-frame>
         <img class="media-img" data-media-img src="${esc(grade.image)}" alt="${esc(grade.alt)}" width="1600" height="900" fetchpriority="high" decoding="async" />
         ${mediaLoaderHTML()}
@@ -1701,15 +2004,26 @@
         <div><strong>${esc(info.label)} · ${esc(result.mistakes.length ? fa(result.mistakes.length) + " نکته برای اصلاح" : "نیازمند اصلاح")}</strong><p>${esc(grade.desc)}</p></div>
       </div>
       <p class="result-summary">مصرف این تلاش: ${fa(result.spentCoins)} از ${fa(TOTAL_COINS)} سکه و ${fa(result.spentEnergy)} از ${fa(TOTAL_ENERGY)} واحد انرژی. باقی‌مانده برای نگهداری: ${fa(result.coinsLeft)} سکه و ${fa(result.energyLeft)} واحد انرژی. ذخیرهٔ هدف: دست‌کم ${fa(RESERVE.coins)} سکه و ${fa(RESERVE.energy)} انرژی.</p>
-      ${sectionReportHTML()}
-      <p class="concept-recap">یادت باشد: سنسور داده را می‌گیرد، قانون تصمیم با آن تصمیم می‌گیرد و مدل یادگیرنده از نمونه‌ها الگو می‌آموزد؛ در این مأموریت برج مدل یادگیرنده نداشت و قانون‌ها را خودت چیدی.</p>
-      ${predictionCompareHTML(result)}
-      ${transferHTML()}
-      ${state.failedAttempts >= 2 ? guideHTML() : ""}
-      <div class="final-actions">
+      <div class="final-actions final-actions--top">
         <button type="button" class="btn btn--primary btn--block btn--lg" data-action="restart-run">شروع دوباره مأموریت</button>
+        <a class="btn btn--ghost btn--block" href="index.html#/season/2">بازگشت به خانهٔ فصل دوم</a>
         <p class="fixed-note">در شروع دوباره، انتخاب‌ها پاک می‌شوند، جای گزینه‌ها عوض می‌شود و متن گزینه‌ها کمی تغییر می‌کند. این تلاش ${fa(state.attempt)} بود؛ تعداد تلاش فقط برای خودت نگه داشته می‌شود و رتبه‌بندی یا کم‌کردن نشان ندارد.</p>
       </div>
+      <details class="result-section" open>
+        <summary>گزارش بخش‌ها <span class="result-section__meta">${esc(reportCountsText())}</span></summary>
+        ${sectionReportHTML()}
+      </details>
+      <details class="result-section" open>
+        <summary>پیش‌بینی من و پیامدهای واقعی</summary>
+        ${predictionCompareHTML(result)}
+      </details>
+      <details class="result-section" open>
+        <summary>تمرین انتقال: دروازهٔ کتابخانه</summary>
+        ${transferHTML()}
+      </details>
+      ${state.failedAttempts >= 2 ? `<details class="result-section"><summary>راهنمای مستقیم مَش ربات بعد از دو تلاش</summary>${guideHTML()}</details>` : ""}
+      <p class="concept-recap">یادت باشد: سنسور داده را می‌گیرد، قانون تصمیم با آن تصمیم می‌گیرد و مدل یادگیرنده از نمونه‌ها الگو می‌آموزد؛ در این مأموریت برج مدل یادگیرنده نداشت و قانون‌ها را خودت چیدی.</p>
+      ${parentNoteHTML()}
     </section>`;
   }
 
@@ -1758,6 +2072,7 @@
     state.draft = [];
     state.simIndex = 0;
     state.simPredictions = {};
+    state.simLocked = {};
     state.hints = {};
     state.prediction = [];
     state.transfer = { answers: {}, submitted: false };
@@ -1808,6 +2123,7 @@
       state.phase = "simulator";
       state.simIndex = 0;
       state.simPredictions = {};
+    state.simLocked = {};
     } else {
       state.phase = "prediction";
       state.step = 7;
@@ -1822,6 +2138,7 @@
     const events = simEventsForLevel(state.level);
     const ev = events[clamp(state.simIndex, 0, events.length - 1)];
     if (!ev || !ev.predict || !Array.isArray(ev.predict.options)) return;
+    if (state.simLocked && state.simLocked[ev.id]) return;
     const choice = ev.predict.options.find((opt) => opt.id === choiceId);
     if (!choice) return;
     state.simPredictions[ev.id] = choiceId;
@@ -1836,16 +2153,20 @@
     const nextBtn = document.getElementById("simNextBtn");
     if (nextBtn) nextBtn.disabled = false;
     const note = document.getElementById("simNextNote");
-    if (note) note.textContent = "پیش‌بینی این رویداد ثبت شد؛ می‌توانی به رویداد بعدی بروی.";
+    if (note) note.textContent = "پیش‌بینی این رویداد ثبت شد؛ با رفتن به رویداد بعدی قفل می‌شود و دیگر قابل ویرایش نیست.";
   }
 
   function goSim(delta) {
     if (state.phase !== "simulator") return;
+    if (delta < 0) return;
     const events = simEventsForLevel(state.level);
     const current = events[clamp(state.simIndex, 0, events.length - 1)];
-    if (delta > 0 && current && !state.simPredictions[current.id]) return;
-    const next = state.simIndex + delta;
-    if (next < 0) return;
+    if (current && !state.simPredictions[current.id]) return;
+    if (current) {
+      /* بعد از رفتن به رویداد بعد، پیش‌بینی همین رویداد قفل می‌شود و برگشتی وجود ندارد. */
+      state.simLocked[current.id] = true;
+    }
+    const next = state.simIndex + 1;
     if (next >= events.length) {
       stopSpeech();
       state.phase = "section";
@@ -1940,6 +2261,7 @@
       spentCoins: spent.coins,
       spentEnergy: spent.energy,
       prediction: state.prediction.slice(),
+      simPredictions: Object.assign({}, state.simPredictions),
       attempt: state.attempt,
       level: state.level,
       reserveShort,
@@ -2101,6 +2423,7 @@
     state.draft = [];
     state.simIndex = 0;
     state.simPredictions = {};
+    state.simLocked = {};
     state.hints = {};
     state.prediction = [];
     state.transfer = { answers: {}, submitted: false };
@@ -2247,8 +2570,6 @@
       confirmSection();
     } else if (action === "hint-next") {
       advanceHint();
-    } else if (action === "sim-prev") {
-      goSim(-1);
     } else if (action === "sim-next") {
       goSim(1);
     } else if (action === "sim-predict") {

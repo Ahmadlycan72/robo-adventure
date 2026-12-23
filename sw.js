@@ -4,9 +4,9 @@
    فقط هنگام نیاز و به‌صورت کنترل‌شده در کش رسانه بارگذاری می‌شوند.
    ============================================================ */
 
-const SHELL_CACHE = "robo-trial-shell-v7";
-const CONTENT_CACHE = "robo-trial-content-v7";
-const MEDIA_CACHE = "robo-trial-media-v7";
+const SHELL_CACHE = "robo-trial-shell-v8";
+const CONTENT_CACHE = "robo-trial-content-v8";
+const MEDIA_CACHE = "robo-trial-media-v8";
 
 const SHELL = [
   "./",
@@ -14,17 +14,18 @@ const SHELL = [
   "./mission1.html",
   "./assets/styles.css?v=27",
   "./assets/theme-cinematic.css?v=3",
-  "./assets/season2.css?v=2",
+  "./assets/season2.css?v=3",
   "./assets/s2/home.css?v=3",
   "./assets/s2/engine.css?v=1",
-  "./assets/s2/engine.js?v=3",
+  "./assets/s2/engine.js?v=4",
   "./assets/s2/access.js?v=2",
-  "./assets/app.js?v=63",
+  "./assets/s2/m1-audio.js?v=1",
+  "./assets/app.js?v=64",
   "./assets/media.css?v=1",
   "./assets/media.js?v=1",
-  "./assets/mission1.css?v=8",
-  "./assets/mission1-data.js?v=7",
-  "./assets/mission1.js?v=7",
+  "./assets/mission1.css?v=9",
+  "./assets/mission1-data.js?v=8",
+  "./assets/mission1.js?v=8",
   "./assets/access.js?v=6",
   "./assets/auth.js?v=5",
   "./assets/fonts/Vazirmatn.woff2",
@@ -85,7 +86,7 @@ const SHELL = [
   /* پایهٔ ثابت فصل دوم؛ عکس‌های پیامد/موفقیت/رویدادها در کش رسانه و هنگام نیاز بارگذاری می‌شوند. */
   "./assets/s2/season2-banner.webp",
   "./assets/s2/season2-home-city-map.webp",
-  "./assets/s2/scene-awake.webp",
+  "./assets/s2/scene-rain-alert.webp",
   "./assets/s2/mission1-step4-prototype.webp",
   "./assets/s2/mission1-step5-safety-privacy.webp",
   "./assets/s2/mission1-step6-testing-fixing.webp",
