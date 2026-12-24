@@ -6,9 +6,11 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "0.3.1";
+  const APP_VERSION = "0.3.2";
   const APP_BUILD = "2026-12-24";
-  const APP_BUILD_ID = "20261224-02";
+  const APP_BUILD_ID = "20261224-03";
+  window.ROBO_APP_VERSION = APP_VERSION;
+  window.ROBO_APP_BUILD_ID = APP_BUILD_ID;
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
   const CONTENT_CACHE = "robo-content-v45";
   const KEYS = {

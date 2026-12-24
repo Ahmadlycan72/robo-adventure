@@ -1860,6 +1860,7 @@
     const spentC = result.spentCoins;
     const spentE = result.spentEnergy;
     const grade = cityGrade(result);
+    const counts = reportCountsText();
     const badges = badgesForSuccess().map((b) => `<article class="award-badge">
         <span class="award-badge__img"><img src="${b.img}" alt="${esc(b.alt)}" width="1600" height="900" loading="lazy" decoding="async" /></span>
         <strong>${esc(b.name)}</strong>
@@ -1868,36 +1869,47 @@
     return `<section class="screen screen--success result-screen" aria-labelledby="finalTitle" data-city-grade="bright">
       <p class="eyebrow">مأموریت کامل شد · پایان موفق</p>
       <h1 id="finalTitle" data-autofocus>${esc(grade.title)}</h1>
-      <p class="grade-pill grade-pill--bright"><span aria-hidden="true">${grade.icon}</span> ${esc(grade.label)}</p>
-      ${resultListenHTML()}
+      <section class="result-summary-card" aria-label="خلاصهٔ نتیجه">
+        <p class="grade-pill grade-pill--bright"><span aria-hidden="true">${grade.icon}</span> ${esc(grade.label)}</p>
+        <p class="result-count"><b>نتیجهٔ بخش‌ها:</b> ${esc(counts)}</p>
+        <p class="result-next"><b>قدم بعد:</b> کارت کارگاه را با محدودیت و جملهٔ خودت کامل کن و محصولت را در خانهٔ فصل دوم ببین.</p>
+        <p class="result-budget-brief">برای نگهداری باقی مانده: ${fa(result.coinsLeft)} سکه از ${fa(TOTAL_COINS)} و ${fa(result.energyLeft)} انرژی از ${fa(TOTAL_ENERGY)}.</p>
+        ${resultListenHTML()}
+        <div class="final-actions final-actions--top">
+          <a class="btn btn--primary btn--block btn--lg" href="index.html#/season/2">بازگشت به خانهٔ فصل دوم</a>
+          <button type="button" class="btn btn--ghost btn--block" data-action="restart-run">شروع دوبارهٔ مأموریت</button>
+        </div>
+      </section>
       <figure class="outcome-figure outcome-figure--bright media-frame is-loading" data-media-frame>
         <img class="media-img" data-media-img src="${ASSETS.brightCity}" alt="${esc(D.CONSEQUENCES[12].alt)}" width="1600" height="900" fetchpriority="high" decoding="async" />
         ${mediaLoaderHTML()}
         ${mediaErrorHTML()}
       </figure>
-      <p class="lead">${esc(grade.desc)}</p>
-      <div class="result-stats">
-        <div class="result-stat"><span>سکهٔ ساخت</span><b>${fa(spentC)} از ${fa(TOTAL_COINS)} مصرف شد</b><small>${fa(result.coinsLeft)} سکه برای نگهداری باقی ماند</small></div>
-        <div class="result-stat"><span>انرژی شهر</span><b>${fa(spentE)} از ${fa(TOTAL_ENERGY)} مصرف شد</b><small>${fa(result.energyLeft)} واحد برای نگهداری باقی ماند</small></div>
-        <div class="result-stat"><span>نتیجه</span><b>بدون اشتباه مهم</b><small>ذخیرهٔ نگهداری و همهٔ انتخاب‌های درست تأمین شد</small></div>
-      </div>
-      <div class="final-actions final-actions--top">
-        <a class="btn btn--primary btn--block btn--lg" href="index.html#/season/2">بازگشت به خانهٔ فصل دوم</a>
-        <button type="button" class="btn btn--ghost btn--block" data-action="restart-run">شروع دوبارهٔ مأموریت</button>
-      </div>
-      <details class="result-section" open>
-        <summary>گزارش بخش‌ها <span class="result-section__meta">${esc(reportCountsText())}</span></summary>
+      <details class="result-section">
+        <summary>شهر چه شد و چرا؟</summary>
+        <p class="lead">${esc(grade.desc)}</p>
+      </details>
+      <details class="result-section">
+        <summary>بودجه و مصرف این تلاش</summary>
+        <div class="result-stats">
+          <div class="result-stat"><span>سکهٔ ساخت</span><b>${fa(spentC)} از ${fa(TOTAL_COINS)} مصرف شد</b><small>${fa(result.coinsLeft)} سکه برای نگهداری باقی ماند</small></div>
+          <div class="result-stat"><span>انرژی شهر</span><b>${fa(spentE)} از ${fa(TOTAL_ENERGY)} مصرف شد</b><small>${fa(result.energyLeft)} واحد برای نگهداری باقی ماند</small></div>
+          <div class="result-stat"><span>نتیجه</span><b>بدون اشتباه مهم</b><small>ذخیرهٔ نگهداری و همهٔ انتخاب‌های درست تأمین شد</small></div>
+        </div>
+      </details>
+      <details class="result-section">
+        <summary>گزارش بخش‌ها <span class="result-section__meta">${esc(counts)}</span></summary>
         ${sectionReportHTML()}
       </details>
-      <details class="result-section" open>
+      <details class="result-section">
         <summary>پیش‌بینی من و پیامدهای واقعی</summary>
         ${predictionCompareHTML(result)}
       </details>
-      <details class="result-section" open>
+      <details class="result-section">
         <summary>تمرین انتقال: دروازهٔ کتابخانه</summary>
         ${transferHTML()}
       </details>
-      <details class="result-section" open>
+      <details class="result-section">
         <summary>کارت کارگاه و محصول من</summary>
         <section class="product-save" aria-labelledby="productTitle">
           <h2 id="productTitle">محصول در کارگاه ذخیره شد</h2>
@@ -1926,9 +1938,16 @@
           <ol class="explain-list">${explainListHTML()}</ol>
         </div>
       </details>
-      <div class="final-actions final-actions--secondary">
-        <button type="button" class="btn btn--text" data-action="choose-level">تغییر سطح و شروع از ابتدا</button>
-      </div>
+      <details class="result-section">
+        <summary>مفاهیم کلیدی این مأموریت</summary>
+        <p class="concept-recap">یادت باشد: سنسور داده را می‌گیرد، قانون تصمیم با آن تصمیم می‌گیرد و مدل یادگیرنده از نمونه‌ها الگو می‌آموزد؛ در این مأموریت برج مدل یادگیرنده نداشت و قانون‌ها را خودت چیدی.</p>
+      </details>
+      <details class="result-section">
+        <summary>تنظیمات تلاش</summary>
+        <div class="final-actions final-actions--secondary">
+          <button type="button" class="btn btn--text" data-action="choose-level">تغییر سطح و شروع از ابتدا</button>
+        </div>
+      </details>
       ${parentNoteHTML()}
     </section>`;
   }
@@ -1989,40 +2008,55 @@
     const report = sectionReport();
     const grade = cityGrade(result, report);
     const info = chaosInfo(result.chaos);
+    const counts = reportCountsText();
     return `<section class="screen screen--outcome screen--chaos result-screen grade-${grade.grade}" aria-labelledby="outcomeTitle" data-city-grade="${grade.grade}">
       <p class="eyebrow">مرحلهٔ آخر · پایان این تلاش</p>
       <h2 id="outcomeTitle" data-autofocus>${esc(grade.title)}</h2>
-      <p class="grade-pill grade-pill--${grade.grade}"><span aria-hidden="true">${grade.icon}</span> ${esc(grade.label)}</p>
-      ${resultListenHTML()}
+      <section class="result-summary-card" aria-label="خلاصهٔ نتیجه">
+        <p class="grade-pill grade-pill--${grade.grade}"><span aria-hidden="true">${grade.icon}</span> ${esc(grade.label)}</p>
+        <p class="result-count"><b>نتیجهٔ بخش‌ها:</b> ${esc(counts)}</p>
+        <p class="result-next"><b>قدم بعد:</b> اشتباه‌های این تلاش را در بخش‌های زیر ببین و مأموریت را از اول شروع کن؛ در شروع دوباره انتخاب‌ها پاک و جای گزینه‌ها و متنشان کمی عوض می‌شود.</p>
+        <p class="result-budget-brief">برای نگهداری باقی مانده: ${fa(result.coinsLeft)} سکه از ${fa(TOTAL_COINS)} و ${fa(result.energyLeft)} انرژی از ${fa(TOTAL_ENERGY)}. ذخیرهٔ هدف: دست‌کم ${fa(RESERVE.coins)} سکه و ${fa(RESERVE.energy)} انرژی.</p>
+        ${resultListenHTML()}
+        <div class="final-actions final-actions--top">
+          <button type="button" class="btn btn--primary btn--block btn--lg" data-action="restart-run">شروع دوباره مأموریت</button>
+          <a class="btn btn--ghost btn--block" href="index.html#/season/2">بازگشت به خانهٔ فصل دوم</a>
+        </div>
+        <p class="fixed-note">این تلاش ${fa(state.attempt)} بود؛ تعداد تلاش فقط برای خودت نگه داشته می‌شود و رتبه‌بندی یا کم‌کردن نشان ندارد.</p>
+      </section>
       <figure class="outcome-figure outcome-figure--${grade.grade === "semi" ? "semi" : "chaos"} media-frame is-loading" data-media-frame>
         <img class="media-img" data-media-img src="${esc(grade.image)}" alt="${esc(grade.alt)}" width="1600" height="900" fetchpriority="high" decoding="async" />
         ${mediaLoaderHTML()}
         ${mediaErrorHTML()}
       </figure>
-      <div class="chaos-card chaos-card--${result.chaos}">
-        <span class="chaos-icon" aria-hidden="true">${info.icon}</span>
-        <div><strong>${esc(info.label)} · ${esc(result.mistakes.length ? fa(result.mistakes.length) + " نکته برای اصلاح" : "نیازمند اصلاح")}</strong><p>${esc(grade.desc)}</p></div>
-      </div>
-      <p class="result-summary">مصرف این تلاش: ${fa(result.spentCoins)} از ${fa(TOTAL_COINS)} سکه و ${fa(result.spentEnergy)} از ${fa(TOTAL_ENERGY)} واحد انرژی. باقی‌مانده برای نگهداری: ${fa(result.coinsLeft)} سکه و ${fa(result.energyLeft)} واحد انرژی. ذخیرهٔ هدف: دست‌کم ${fa(RESERVE.coins)} سکه و ${fa(RESERVE.energy)} انرژی.</p>
-      <div class="final-actions final-actions--top">
-        <button type="button" class="btn btn--primary btn--block btn--lg" data-action="restart-run">شروع دوباره مأموریت</button>
-        <a class="btn btn--ghost btn--block" href="index.html#/season/2">بازگشت به خانهٔ فصل دوم</a>
-        <p class="fixed-note">در شروع دوباره، انتخاب‌ها پاک می‌شوند، جای گزینه‌ها عوض می‌شود و متن گزینه‌ها کمی تغییر می‌کند. این تلاش ${fa(state.attempt)} بود؛ تعداد تلاش فقط برای خودت نگه داشته می‌شود و رتبه‌بندی یا کم‌کردن نشان ندارد.</p>
-      </div>
-      <details class="result-section" open>
-        <summary>گزارش بخش‌ها <span class="result-section__meta">${esc(reportCountsText())}</span></summary>
+      <details class="result-section">
+        <summary>شهر چه شد و چرا؟</summary>
+        <div class="chaos-card chaos-card--${result.chaos}">
+          <span class="chaos-icon" aria-hidden="true">${info.icon}</span>
+          <div><strong>${esc(info.label)} · ${esc(result.mistakes.length ? fa(result.mistakes.length) + " نکته برای اصلاح" : "نیازمند اصلاح")}</strong><p>${esc(grade.desc)}</p></div>
+        </div>
+      </details>
+      <details class="result-section">
+        <summary>بودجه و مصرف این تلاش</summary>
+        <p class="result-summary">مصرف این تلاش: ${fa(result.spentCoins)} از ${fa(TOTAL_COINS)} سکه و ${fa(result.spentEnergy)} از ${fa(TOTAL_ENERGY)} واحد انرژی. باقی‌مانده برای نگهداری: ${fa(result.coinsLeft)} سکه و ${fa(result.energyLeft)} واحد انرژی. ذخیرهٔ هدف: دست‌کم ${fa(RESERVE.coins)} سکه و ${fa(RESERVE.energy)} انرژی.</p>
+      </details>
+      <details class="result-section">
+        <summary>گزارش بخش‌ها <span class="result-section__meta">${esc(counts)}</span></summary>
         ${sectionReportHTML()}
       </details>
-      <details class="result-section" open>
+      <details class="result-section">
         <summary>پیش‌بینی من و پیامدهای واقعی</summary>
         ${predictionCompareHTML(result)}
       </details>
-      <details class="result-section" open>
+      <details class="result-section">
         <summary>تمرین انتقال: دروازهٔ کتابخانه</summary>
         ${transferHTML()}
       </details>
+      <details class="result-section">
+        <summary>مفاهیم کلیدی این مأموریت</summary>
+        <p class="concept-recap">یادت باشد: سنسور داده را می‌گیرد، قانون تصمیم با آن تصمیم می‌گیرد و مدل یادگیرنده از نمونه‌ها الگو می‌آموزد؛ در این مأموریت برج مدل یادگیرنده نداشت و قانون‌ها را خودت چیدی.</p>
+      </details>
       ${state.failedAttempts >= 2 ? `<details class="result-section"><summary>راهنمای مستقیم مَش ربات بعد از دو تلاش</summary>${guideHTML()}</details>` : ""}
-      <p class="concept-recap">یادت باشد: سنسور داده را می‌گیرد، قانون تصمیم با آن تصمیم می‌گیرد و مدل یادگیرنده از نمونه‌ها الگو می‌آموزد؛ در این مأموریت برج مدل یادگیرنده نداشت و قانون‌ها را خودت چیدی.</p>
       ${parentNoteHTML()}
     </section>`;
   }
@@ -2488,6 +2522,12 @@
     state.transfer.submitted = true;
     saveState(true);
     render({ focus: false, scroll: false });
+    if (appRoot) {
+      appRoot.querySelectorAll("details.result-section").forEach((node) => {
+        const title = node.querySelector("summary");
+        if (title && /تمرین انتقال/.test(title.textContent || "")) node.open = true;
+      });
+    }
   }
 
   function updateWorkshopUI() {

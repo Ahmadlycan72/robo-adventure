@@ -93,10 +93,47 @@
   </noscript>
 
   <script src="assets/media.js?v=1"></script>
-  <script src="assets/s2/engine.js?v=5"></script>
+  <script src="assets/s2/engine.js?v=6"></script>
   <script src="assets/s2/access.js?v=2"></script>
-  <script src="assets/app.js?v=65"></script>
+  <script src="assets/app.js?v=66"></script>
   <script src="assets/access.js?v=6"></script>
   <script src="assets/auth.js?v=5"></script>
+  <script>
+    /* اگر مرورگر هنوز نسخهٔ کش‌شدهٔ سرویس‌ورکر قدیمی را اجرا کرده باشد، کش قدیمی و ثبت قدیمی را کنار می‌گذارد
+       و یک بار بدون دست‌زدن به پیشرفت ذخیره‌شده بازخوانی می‌کند تا نسخه و شناسهٔ ساخت تازه دیده شود. */
+    (function () {
+      function checkFreshShell() {
+        if (typeof fetch !== "function") return;
+        fetch("version.json?ts=" + Date.now(), { cache: "no-store" })
+          .then(function (res) { if (!res.ok) throw new Error("version"); return res.json(); })
+          .then(function (v) {
+            var version = String((v && v.version) || "");
+            var buildId = String((v && v.buildId) || "");
+            if (!version || !buildId) return;
+            var marker = version + "|" + buildId;
+            try { if (sessionStorage.getItem("robo:shell-reload-for") === marker) return; } catch (error) {}
+            if (window.ROBO_APP_VERSION === version && window.ROBO_APP_BUILD_ID === buildId) return;
+            try { sessionStorage.setItem("robo:shell-reload-for", marker); } catch (error) {}
+            var clear = [];
+            try {
+              if (window.caches && typeof window.caches.keys === "function") {
+                clear.push(window.caches.keys().then(function (keys) {
+                  return Promise.all(keys.map(function (key) { return window.caches.delete(key); }));
+                }).catch(function () {}));
+              }
+              if (navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === "function") {
+                clear.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  return Promise.all(regs.map(function (reg) { return reg.unregister(); }));
+                }).catch(function () {}));
+              }
+            } catch (error) {}
+            Promise.all(clear).then(function () { window.location.reload(); }, function () { window.location.reload(); });
+          })
+          .catch(function () {});
+      }
+      if (document.readyState === "complete") window.setTimeout(checkFreshShell, 0);
+      else window.addEventListener("load", function () { window.setTimeout(checkFreshShell, 0); });
+    })();
+  </script>
 </body>
 </html>

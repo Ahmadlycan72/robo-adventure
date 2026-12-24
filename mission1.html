@@ -10,7 +10,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
   <link rel="preload" href="assets/fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="assets/s2/season2-home-city-map.webp" as="image" type="image/webp" fetchpriority="high" />
-  <link rel="stylesheet" href="assets/mission1.css?v=9" />
+  <link rel="stylesheet" href="assets/mission1.css?v=10" />
   <link rel="stylesheet" href="assets/media.css?v=1" />
 </head>
 <body class="m-body">
@@ -48,17 +48,53 @@
     <div class="wrap m-footer__inner">
       <p>این مأموریت بخشی از فصل دوم ماجراجویی‌های روبوست؛ اپ اصلی و پیشرفت فصل اول دست‌نخورده می‌مانند و اطلاعاتی به سرور فرستاده نمی‌شود.</p>
       <p id="storageNote">پیشرفت این مأموریت روی همین دستگاه ذخیره می‌شود.</p>
-      <p class="m-version">نسخهٔ ۰.۳.۱ · ساخت ۲۰۲۶-۱۲-۲۴ · شناسهٔ ساخت ۲۰۲۶۱۲۲۴-۰۲</p>
+      <p class="m-version">نسخهٔ ۰.۳.۲ · ساخت ۲۰۲۶-۱۲-۲۴ · شناسهٔ ساخت ۲۰۲۶۱۲۲۴-۰۳</p>
     </div>
   </footer>
 
   <div id="liveStatus" class="sr-only" role="status" aria-live="polite"></div>
 
   <script src="assets/media.js?v=1"></script>
-  <script src="assets/s2/engine.js?v=5"></script>
+  <script src="assets/s2/engine.js?v=6"></script>
   <script src="assets/s2/access.js?v=2"></script>
   <script src="assets/s2/m1-audio.js?v=1"></script>
   <script src="assets/mission1-data.js?v=8"></script>
-  <script src="assets/mission1.js?v=9"></script>
+  <script src="assets/mission1.js?v=10"></script>
+  <script>
+    /* بازخوانی یک‌باره در صورت باقی‌ماندن کش قدیمی سرویس‌ورکر؛ پیشرفت ذخیره‌شده دست‌نخورده می‌ماند. */
+    (function () {
+      function checkFreshShell() {
+        if (typeof fetch !== "function") return;
+        fetch("version.json?ts=" + Date.now(), { cache: "no-store" })
+          .then(function (res) { if (!res.ok) throw new Error("version"); return res.json(); })
+          .then(function (v) {
+            var version = String((v && v.version) || "");
+            var buildId = String((v && v.buildId) || "");
+            if (!version || !buildId) return;
+            var marker = version + "|" + buildId;
+            try { if (sessionStorage.getItem("robo:shell-reload-for") === marker) return; } catch (error) {}
+            if (window.ROBO_APP_VERSION === version && window.ROBO_APP_BUILD_ID === buildId) return;
+            try { sessionStorage.setItem("robo:shell-reload-for", marker); } catch (error) {}
+            var clear = [];
+            try {
+              if (window.caches && typeof window.caches.keys === "function") {
+                clear.push(window.caches.keys().then(function (keys) {
+                  return Promise.all(keys.map(function (key) { return window.caches.delete(key); }));
+                }).catch(function () {}));
+              }
+              if (navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === "function") {
+                clear.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  return Promise.all(regs.map(function (reg) { return reg.unregister(); }));
+                }).catch(function () {}));
+              }
+            } catch (error) {}
+            Promise.all(clear).then(function () { window.location.reload(); }, function () { window.location.reload(); });
+          })
+          .catch(function () {});
+      }
+      if (document.readyState === "complete") window.setTimeout(checkFreshShell, 0);
+      else window.addEventListener("load", function () { window.setTimeout(checkFreshShell, 0); });
+    })();
+  </script>
 </body>
 </html>

@@ -4,9 +4,9 @@
    فقط هنگام نیاز و به‌صورت کنترل‌شده در کش رسانه بارگذاری می‌شوند.
    ============================================================ */
 
-const SHELL_CACHE = "robo-trial-shell-v9";
-const CONTENT_CACHE = "robo-trial-content-v9";
-const MEDIA_CACHE = "robo-trial-media-v9";
+const SHELL_CACHE = "robo-trial-shell-v10";
+const CONTENT_CACHE = "robo-trial-content-v10";
+const MEDIA_CACHE = "robo-trial-media-v10";
 
 const SHELL = [
   "./",
@@ -17,15 +17,15 @@ const SHELL = [
   "./assets/season2.css?v=3",
   "./assets/s2/home.css?v=3",
   "./assets/s2/engine.css?v=1",
-  "./assets/s2/engine.js?v=5",
+  "./assets/s2/engine.js?v=6",
   "./assets/s2/access.js?v=2",
   "./assets/s2/m1-audio.js?v=1",
-  "./assets/app.js?v=65",
+  "./assets/app.js?v=66",
   "./assets/media.css?v=1",
   "./assets/media.js?v=1",
-  "./assets/mission1.css?v=9",
+  "./assets/mission1.css?v=10",
   "./assets/mission1-data.js?v=8",
-  "./assets/mission1.js?v=9",
+  "./assets/mission1.js?v=10",
   "./assets/access.js?v=6",
   "./assets/auth.js?v=5",
   "./assets/fonts/Vazirmatn.woff2",
@@ -150,13 +150,26 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  /* صفحه‌ها: اول شبکه، بعد کش همان صفحه */
+  /* فایل نسخه همیشه تازه از شبکه خوانده می‌شود و هرگز از کش پاسخ داده نمی‌شود. */
+  if (url.pathname === "/version.json" || url.pathname.endsWith("/version.json")) {
+    event.respondWith(
+      fetch(new Request(request.url, { cache: "no-store" })).catch(function () {
+        return new Response(JSON.stringify({ version: "0.3.2", buildId: "20261224-03" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+        });
+      })
+    );
+    return;
+  }
+
+  /* صفحه‌ها: اول شبکه بدون کش HTTP، بعد کش همان صفحه */
   if (request.mode === "navigate") {
     event.respondWith(
       (async () => {
         const cache = await caches.open(SHELL_CACHE);
         try {
-          const response = await fetch(request);
+          const response = await fetch(new Request(request.url, { cache: "no-store" }));
           if (response && response.ok) {
             const copy = response.clone();
             cache.put(request, copy).catch(() => {});
@@ -246,10 +259,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  /* بقیهٔ فایل‌های پوسته: اول کش، بعد شبکه */
+  /* بقیهٔ فایل‌های پوسته: اول کش با آدرس دقیق (شامل ?v=...)، بعد شبکه و ذخیره.
+     تطبیق بدون نادیده‌گرفتن query باعث می‌شود نسخهٔ تازهٔ اسکریپت‌ها هرگز با فایل قدیمی هم‌نام عوض نشود. */
   event.respondWith(
     caches.open(SHELL_CACHE).then(async (cache) => {
-      const cached = await cache.match(request, { ignoreSearch: true });
+      const cached = await cache.match(request);
       if (cached) return cached;
       try {
         const response = await fetch(request);
