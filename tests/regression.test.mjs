@@ -275,11 +275,17 @@ test("mission 1 logic keeps hidden answers, stepwise hints, fair motion rescue, 
   assert.match(mission, /resultListenHTML/);
   assert.match(mission, /result-section/);
   assert.match(mission, /parent-area/);
-  assert.match(app, /APP_VERSION = "0\.3\.0"/);
+  assert.match(app, /APP_VERSION = "0\.3\.1"/);
   assert.match(app, /APP_BUILD = "2026-12-24"/);
+  assert.match(app, /APP_BUILD_ID = "20261224-02"/);
   assert.match(app, /review\.storageKey/);
   assert.match(app, /حالت بررسی \/ مهمان/);
+  assert.match(mission, /index\.html\?review=0#\/season\/2/);
+  assert.match(mission, /بازگشت به پیشرفت واقعی/);
+  assert.match(read("mission1.html"), /نسخهٔ ۰\.۳\.۱ · ساخت ۲۰۲۶-۱۲-۲۴ · شناسهٔ ساخت ۲۰۲۶۱۲۲۴-۰۲/);
   const engineText = read("assets/s2/engine.js");
+  assert.match(engineText, /return complete >= 5 \? "دیدن شهر نیمه‌روشن و ناتمام" : "دیدن شهر آشفته و خاموش"/);
+  assert.match(engineText, /return "دیدن شهر روشن و بیدار"/);
   assert.match(engineText, /function isReviewMode/);
   assert.match(engineText, /function storageKey/);
   assert.match(engineText, /base\) \+ ":review"/);

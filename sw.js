@@ -4,9 +4,9 @@
    فقط هنگام نیاز و به‌صورت کنترل‌شده در کش رسانه بارگذاری می‌شوند.
    ============================================================ */
 
-const SHELL_CACHE = "robo-trial-shell-v8";
-const CONTENT_CACHE = "robo-trial-content-v8";
-const MEDIA_CACHE = "robo-trial-media-v8";
+const SHELL_CACHE = "robo-trial-shell-v9";
+const CONTENT_CACHE = "robo-trial-content-v9";
+const MEDIA_CACHE = "robo-trial-media-v9";
 
 const SHELL = [
   "./",
@@ -17,15 +17,15 @@ const SHELL = [
   "./assets/season2.css?v=3",
   "./assets/s2/home.css?v=3",
   "./assets/s2/engine.css?v=1",
-  "./assets/s2/engine.js?v=4",
+  "./assets/s2/engine.js?v=5",
   "./assets/s2/access.js?v=2",
   "./assets/s2/m1-audio.js?v=1",
-  "./assets/app.js?v=64",
+  "./assets/app.js?v=65",
   "./assets/media.css?v=1",
   "./assets/media.js?v=1",
   "./assets/mission1.css?v=9",
   "./assets/mission1-data.js?v=8",
-  "./assets/mission1.js?v=8",
+  "./assets/mission1.js?v=9",
   "./assets/access.js?v=6",
   "./assets/auth.js?v=5",
   "./assets/fonts/Vazirmatn.woff2",

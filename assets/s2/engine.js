@@ -11,7 +11,7 @@
   const KEYS = {
     products: "robo:s2:products:v1",
     progress: "robo:s2:progress:v1",
-    mediaCache: "robo-trial-media-v8",
+    mediaCache: "robo-trial-media-v9",
   };
   const REVIEW_SESSION_KEY = "robo:s2:review-mode";
 
@@ -375,7 +375,10 @@
     if (next.type === "success") {
       return current.type === "success" ? "دیدن موفقیت بعدی" : "دیدن عکس‌های موفقیت بخش‌ها";
     }
-    return result && result.success ? "دیدن شهر روشن" : "دیدن شهر آشفته";
+    if (result && result.success) return "دیدن شهر روشن و بیدار";
+    /* برچسب باید با همان درجهٔ شهر در صفحهٔ پایان یکی باشد. */
+    const complete = result && Array.isArray(result.successSections) ? result.successSections.length : 0;
+    return complete >= 5 ? "دیدن شهر نیمه‌روشن و ناتمام" : "دیدن شهر آشفته و خاموش";
   }
 
   function renderStep(options) {
