@@ -11,7 +11,7 @@
   const KEYS = {
     products: "robo:s2:products:v1",
     progress: "robo:s2:progress:v1",
-    mediaCache: "robo-trial-media-v12",
+    mediaCache: "robo-trial-media-v13",
   };
   const REVIEW_SESSION_KEY = "robo:s2:review-mode";
 

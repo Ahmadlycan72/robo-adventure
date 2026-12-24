@@ -4,9 +4,9 @@
    فقط هنگام نیاز و به‌صورت کنترل‌شده در کش رسانه بارگذاری می‌شوند.
    ============================================================ */
 
-const SHELL_CACHE = "robo-trial-shell-v12";
-const CONTENT_CACHE = "robo-trial-content-v12";
-const MEDIA_CACHE = "robo-trial-media-v12";
+const SHELL_CACHE = "robo-trial-shell-v13";
+const CONTENT_CACHE = "robo-trial-content-v13";
+const MEDIA_CACHE = "robo-trial-media-v13";
 
 const SHELL = [
   "./",
@@ -17,7 +17,7 @@ const SHELL = [
   "./assets/season2.css?v=3",
   "./assets/s2/home.css?v=3",
   "./assets/s2/engine.css?v=1",
-  "./assets/s2/engine.js?v=8",
+  "./assets/s2/engine.js?v=9",
   "./assets/s2/access.js?v=2",
   "./assets/s2/m1-audio.js?v=1",
   "./assets/app.js?v=68",
@@ -94,6 +94,40 @@ const SHELL = [
   "./assets/s2/robo-trained.webp",
   "./assets/s2/mash-robot.webp",
   "./assets/s2/scene-entry.webp",
+  /* همهٔ تصاویر مأموریت ۱ از اولین نصب در پوسته پیش‌کش می‌شوند تا آفلاین کامل کار کند. */
+  "./assets/s2/mission1-step1-problem-user.webp",
+  "./assets/s2/mission1-step2-data-sensors.webp",
+  "./assets/s2/mission1-step3-logic-model.webp",
+  "./assets/s2/scene-awake.webp",
+  "./assets/s2/event-bird.webp",
+  "./assets/s2/event-child-ball.webp",
+  "./assets/s2/event-cloud-shadow.webp",
+  "./assets/s2/event-fog-crowd.webp",
+  "./assets/s2/event-heavy-rain.webp",
+  "./assets/s2/event-leaves.webp",
+  "./assets/s2/event-rain-fog-crowd.webp",
+  "./assets/s2/event-rain-leaves.webp",
+  "./assets/s2/event-wheelchair.webp",
+  "./assets/s2/consequences/consequence-01.webp",
+  "./assets/s2/consequences/consequence-02.webp",
+  "./assets/s2/consequences/consequence-03.webp",
+  "./assets/s2/consequences/consequence-04.webp",
+  "./assets/s2/consequences/consequence-05.webp",
+  "./assets/s2/consequences/consequence-06.webp",
+  "./assets/s2/consequences/consequence-07.webp",
+  "./assets/s2/consequences/consequence-08.webp",
+  "./assets/s2/consequences/consequence-09.webp",
+  "./assets/s2/consequences/consequence-10.webp",
+  "./assets/s2/consequences/consequence-11.webp",
+  "./assets/s2/consequences/consequence-12.webp",
+  "./assets/s2/success/success-01.webp",
+  "./assets/s2/success/success-02.webp",
+  "./assets/s2/success/success-03.webp",
+  "./assets/s2/success/success-04.webp",
+  "./assets/s2/success/success-05.webp",
+  "./assets/s2/success/success-06.webp",
+  "./assets/s2/success/success-07.webp",
+  "./assets/icons/icon-maskable-512.png",
   "./manifest.webmanifest",
   "./data/episode-01.json",
   "./data/episode-02.json",
@@ -154,7 +188,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname === "/version.json" || url.pathname.endsWith("/version.json")) {
     event.respondWith(
       fetch(new Request(request.url, { cache: "no-store" })).catch(function () {
-        return new Response(JSON.stringify({ version: "0.3.4", buildId: "20261224-05", build: "2026-12-24", commit: "c9c2720", app: "robo-adventure" }), {
+        return new Response(JSON.stringify({ version: "0.3.5", buildId: "20261224-06", build: "2026-12-24", commit: "0000000", app: "robo-adventure" }), {
           status: 200,
           headers: { "Content-Type": "application/json; charset=utf-8" },
         });

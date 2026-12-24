@@ -288,12 +288,12 @@ test("mission 1 logic keeps hidden answers, stepwise hints, fair motion rescue, 
   assert.match(mission, /resultListenHTML/);
   assert.match(mission, /result-section/);
   assert.match(mission, /parent-area/);
-  assert.match(app, /APP_VERSION = "0\.3\.4"/);
+  assert.match(app, /APP_VERSION = "0\.3\.5"/);
   assert.match(app, /APP_BUILD = "2026-12-24"/);
-  assert.match(app, /APP_BUILD_ID = "20261224-05"/);
+  assert.match(app, /APP_BUILD_ID = "20261224-06"/);
   const versionInfo = JSON.parse(read("version.json"));
-  assert.equal(versionInfo.version, "0.3.4");
-  assert.equal(versionInfo.buildId, "20261224-05");
+  assert.equal(versionInfo.version, "0.3.5");
+  assert.equal(versionInfo.buildId, "20261224-06");
   assert.equal(versionInfo.build, "2026-12-24");
   assert.match(versionInfo.commit, /^[0-9a-f]{7,40}$/);
   const shortCommit = versionInfo.commit.slice(0, 7);
@@ -317,23 +317,54 @@ test("mission 1 logic keeps hidden answers, stepwise hints, fair motion rescue, 
   assert.match(app, /حالت بررسی \/ مهمان/);
   assert.match(mission, /index\.html\?review=0#\/season\/2/);
   assert.match(mission, /بازگشت به پیشرفت واقعی/);
-  assert.match(read("mission1.html"), new RegExp(`نسخهٔ ۰\\.۳\\.۴ · ساخت ۲۰۲۶-۱۲-۲۴ · شناسهٔ ساخت ۲۰۲۶۱۲۲۴-۰۵ · کامیت ${shortCommit}`));
+  assert.match(read("mission1.html"), new RegExp(`نسخهٔ ۰\\.۳\\.۵ · ساخت ۲۰۲۶-۱۲-۲۴ · شناسهٔ ساخت ۲۰۲۶۱۲۲۴-۰۶ · کامیت ${shortCommit}`));
   assert.match(read("mission1.html"), /data-app-version/);
   assert.match(read("mission1.html"), /fetch\("version\.json\?ts="/);
-  assert.match(read("sw.js"), /robo-trial-shell-v12/);
-  assert.match(read("sw.js"), /robo-trial-content-v12/);
-  assert.match(read("sw.js"), /robo-trial-media-v12/);
-  assert.match(read("sw.js"), /version: "0\.3\.4"/);
-  assert.match(read("sw.js"), /buildId: "20261224-05"/);
+  assert.match(read("sw.js"), /robo-trial-shell-v13/);
+  assert.match(read("sw.js"), /robo-trial-content-v13/);
+  assert.match(read("sw.js"), /robo-trial-media-v13/);
+  assert.match(read("sw.js"), /version: "0\.3\.5"/);
+  assert.match(read("sw.js"), /buildId: "20261224-06"/);
   assert.match(read("sw.js"), new RegExp(`commit: "${shortCommit}"`));
   assert.match(read("sw.js"), /cache\.match\(request\)/);
   assert.match(read("sw.js"), /\.\/assets\/app\.js\?v=68/);
   assert.match(read("sw.js"), /\.\/assets\/mission1\.js\?v=12/);
   assert.match(read("sw.js"), /\.\/assets\/mission1\.css\?v=12/);
   assert.match(read("sw.js"), /\.\/assets\/mission1-data\.js\?v=9/);
-  assert.match(read("sw.js"), /\.\/assets\/s2\/engine\.js\?v=8/);
-  assert.match(read("assets/s2/engine.js"), /mediaCache: "robo-trial-media-v12"/);
+  assert.match(read("sw.js"), /\.\/assets\/s2\/engine\.js\?v=9/);
+  assert.match(read("assets/s2/engine.js"), /mediaCache: "robo-trial-media-v13"/);
   assert.match(read("assets/mission1.css"), /\.avatar\.avatar--mash\s*\{[^}]*height: 72px/);
+  /* همهٔ تصاویر مأموریت ۱ و پایان‌ها از اولین نصب پیش‌کش می‌شوند تا آفلاین بعد از بارگذاری اول کامل باشد. */
+  {
+    const swText = read("sw.js");
+    const shellStart = swText.indexOf("const SHELL");
+    const shellBlock = swText.slice(shellStart, swText.indexOf("];", shellStart) + 2);
+    const shellEntries = [...shellBlock.matchAll(/"\.\/([^"]+)"/g)].map((m) => m[1]);
+    const shellNoQuery = new Set(shellEntries.map((entry) => entry.split("?")[0]));
+    const dataBox = { window: {} };
+    vm.runInNewContext(read("assets/mission1-data.js"), dataBox);
+    const missionMedia = dataBox.window.ROBO_M1_DATA.MISSION_MEDIA;
+    for (const media of missionMedia) {
+      assert.ok(shellNoQuery.has(media), `SHELL must precache ${media} for offline mission 1`);
+      assert.ok(fs.existsSync(path.join(ROOT, media)), `missing mission media file ${media}`);
+    }
+    for (const required of [
+      "assets/s2/mission1-step1-problem-user.webp",
+      "assets/s2/mission1-step2-data-sensors.webp",
+      "assets/s2/mission1-step3-logic-model.webp",
+      "assets/s2/scene-awake.webp",
+      "assets/s2/consequences/consequence-12.webp",
+      "assets/s2/success/success-05.webp",
+      "assets/s2/event-heavy-rain.webp",
+      "assets/icons/icon-maskable-512.png",
+    ]) {
+      assert.ok(shellNoQuery.has(required), `SHELL missing offline asset ${required}`);
+    }
+    for (const entry of shellEntries) {
+      if (entry === "./" || entry === ".") continue;
+      assert.ok(fs.existsSync(path.join(ROOT, entry.split("?")[0])), `SHELL entry does not exist: ${entry}`);
+    }
+  }
   /* شبیه‌ساز و نقشه دیگر روکش تخت باران/مه/قرص ربات ندارند؛ آب‌وهوا در تصویر اختصاصی رویداد حل شده است. */
   assert.doesNotMatch(mission, /simOverlayHTML|sim-weather|sim-rain|sim-fog|sim-crowd|map-weather|map-rain|map-fog/);
   assert.doesNotMatch(read("assets/mission1.css"), /\.sim-rain|\.sim-fog|\.sim-crowd|\.sim-weather|\.map-rain|\.map-fog|\.map-weather|simRain/);
