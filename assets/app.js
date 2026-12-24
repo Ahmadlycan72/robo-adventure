@@ -6,10 +6,10 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "0.3.3";
+  const APP_VERSION = "0.3.4";
   const APP_BUILD = "2026-12-24";
-  const APP_BUILD_ID = "20261224-04";
-  const APP_COMMIT = "6e807a5";
+  const APP_BUILD_ID = "20261224-05";
+  const APP_COMMIT = "0000000";
   window.ROBO_APP_VERSION = APP_VERSION;
   window.ROBO_APP_BUILD_ID = APP_BUILD_ID;
   window.ROBO_APP_COMMIT = APP_COMMIT;

@@ -1395,50 +1395,6 @@ ol {
   filter: drop-shadow(0 0 6px rgba(255, 209, 92, 0.95));
 }
 
-.map-weather {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  overflow: hidden;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.25s ease;
-}
-
-.city-map.is-testing .map-weather {
-  opacity: 1;
-}
-
-.map-rain {
-  position: absolute;
-  inset: -30%;
-  background: repeating-linear-gradient(105deg, transparent 0 13px, rgba(195, 228, 255, 0.3) 13px 15px);
-  animation: simRain 1.1s linear infinite;
-}
-
-.map-fog {
-  position: absolute;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(220, 230, 255, 0.5), rgba(220, 230, 255, 0));
-  filter: blur(9px);
-  animation: drift 10s ease-in-out infinite alternate;
-}
-
-.map-fog--a {
-  width: 65%;
-  height: 55%;
-  top: 22%;
-  inset-inline-start: -12%;
-}
-
-.map-fog--b {
-  width: 60%;
-  height: 50%;
-  top: 38%;
-  inset-inline-end: -10%;
-  animation-delay: -4s;
-}
-
 .map-mark {
   position: absolute;
   z-index: 3;
@@ -1605,64 +1561,6 @@ ol {
   font-weight: 700;
   line-height: 1.8;
   text-shadow: 0 1px 10px rgba(0, 0, 0, 0.7);
-}
-
-.sim-weather {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.sim-rain {
-  position: absolute;
-  inset: -35%;
-  background: repeating-linear-gradient(105deg, transparent 0 14px, rgba(195, 228, 255, 0.34) 14px 16px);
-  animation: simRain 1s linear infinite;
-  opacity: 0.9;
-}
-
-.sim-fog {
-  position: absolute;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(217, 228, 255, 0.56), rgba(217, 228, 255, 0));
-  filter: blur(14px);
-  animation: drift 11s ease-in-out infinite alternate;
-}
-
-.sim-fog--a {
-  width: 72%;
-  height: 62%;
-  top: 18%;
-  inset-inline-start: -14%;
-}
-
-.sim-fog--b {
-  width: 66%;
-  height: 56%;
-  top: 8%;
-  inset-inline-end: -10%;
-  animation-delay: -4s;
-}
-
-.sim-crowd {
-  position: absolute;
-  top: 12%;
-  inset-inline-end: 6%;
-  display: inline-flex;
-  gap: 6px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(7, 6, 24, 0.66);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  font-size: 1.55rem;
-  line-height: 1.5;
-  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.6));
-}
-
-.sim-crowd i {
-  font-style: normal;
 }
 
 .sim-nav {
@@ -2228,15 +2126,6 @@ ol {
   }
   to {
     transform: translate3d(4%, -3%, 0) scale(1.08);
-  }
-}
-
-@keyframes simRain {
-  from {
-    transform: translateY(-10%);
-  }
-  to {
-    transform: translateY(10%);
   }
 }
 

@@ -4,9 +4,9 @@
    فقط هنگام نیاز و به‌صورت کنترل‌شده در کش رسانه بارگذاری می‌شوند.
    ============================================================ */
 
-const SHELL_CACHE = "robo-trial-shell-v11";
-const CONTENT_CACHE = "robo-trial-content-v11";
-const MEDIA_CACHE = "robo-trial-media-v11";
+const SHELL_CACHE = "robo-trial-shell-v12";
+const CONTENT_CACHE = "robo-trial-content-v12";
+const MEDIA_CACHE = "robo-trial-media-v12";
 
 const SHELL = [
   "./",
@@ -17,15 +17,15 @@ const SHELL = [
   "./assets/season2.css?v=3",
   "./assets/s2/home.css?v=3",
   "./assets/s2/engine.css?v=1",
-  "./assets/s2/engine.js?v=7",
+  "./assets/s2/engine.js?v=8",
   "./assets/s2/access.js?v=2",
   "./assets/s2/m1-audio.js?v=1",
-  "./assets/app.js?v=67",
+  "./assets/app.js?v=68",
   "./assets/media.css?v=1",
   "./assets/media.js?v=1",
-  "./assets/mission1.css?v=11",
-  "./assets/mission1-data.js?v=8",
-  "./assets/mission1.js?v=11",
+  "./assets/mission1.css?v=12",
+  "./assets/mission1-data.js?v=9",
+  "./assets/mission1.js?v=12",
   "./assets/access.js?v=6",
   "./assets/auth.js?v=5",
   "./assets/fonts/Vazirmatn.woff2",
@@ -154,7 +154,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname === "/version.json" || url.pathname.endsWith("/version.json")) {
     event.respondWith(
       fetch(new Request(request.url, { cache: "no-store" })).catch(function () {
-        return new Response(JSON.stringify({ version: "0.3.3", buildId: "20261224-04", build: "2026-12-24", commit: "6e807a5", app: "robo-adventure" }), {
+        return new Response(JSON.stringify({ version: "0.3.4", buildId: "20261224-05", build: "2026-12-24", commit: "0000000", app: "robo-adventure" }), {
           status: 200,
           headers: { "Content-Type": "application/json; charset=utf-8" },
         });

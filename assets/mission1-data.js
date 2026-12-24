@@ -1614,11 +1614,9 @@
       "icon": "🌧️",
       "title": "باران شدید",
       "text": "باران شدید دید برج را کم می‌کند.",
-      "img": "assets/s2/event-cloud-shadow.webp",
+      "img": "assets/s2/event-heavy-rain.webp",
       "alt": "ابرهای تیره و باران شدید بر فراز گذرگاه شهر؛ روبو و مَش ربات کنار خیابان ایستاده‌اند.",
-      "overlays": [
-        "rain"
-      ],
+      "overlays": [],
       "minLevel": 1,
       "predict": {
         "question": "فکر می‌کنی باران شدید روی تصمیم برج چه اثری دارد؟",
@@ -1676,12 +1674,9 @@
       "icon": "🌫️",
       "title": "مه و شلوغی هم‌زمان",
       "text": "مه غلیظ است و چند شهروند ربات با هم به گذرگاه نزدیک می‌شوند.",
-      "img": "assets/s2/season2-home-city-map.webp",
+      "img": "assets/s2/event-fog-crowd.webp",
       "alt": "مه غلیظ روی شهر و گذرگاه؛ چند شهروند ربات هم‌زمان به گذرگاه نزدیک می‌شوند و روبو و مَش ربات در صحنه هستند.",
-      "overlays": [
-        "fog",
-        "crowd"
-      ],
+      "overlays": [],
       "minLevel": 1,
       "predict": {
         "question": "در مه و شلوغی همزمان، برج کجا بیشتر ممکن است بلنگد؟",
@@ -1709,11 +1704,9 @@
       "icon": "🌧️",
       "title": "باران و برگ هم‌زمان",
       "text": "باران شدید با برگ‌های زیاد هم‌زمان شده است.",
-      "img": "assets/s2/event-leaves.webp",
+      "img": "assets/s2/event-rain-leaves.webp",
       "alt": "برگ‌های زیاد در باد و باران شدید روی گذرگاه شهر؛ روبو و مَش ربات کنار خیابان هستند.",
-      "overlays": [
-        "rain"
-      ],
+      "overlays": [],
       "minLevel": 2,
       "predict": {
         "question": "وقتی باران و برگها همزماناند، برج چه می‌کند؟",
@@ -1741,13 +1734,9 @@
       "icon": "🌫️",
       "title": "مه، باران و شلوغی هم‌زمان",
       "text": "مه و باران دید را کم کرده و چند شهروند ربات هم‌زمان نزدیک گذرگاه‌اند.",
-      "img": "assets/s2/event-wheelchair.webp",
+      "img": "assets/s2/event-rain-fog-crowd.webp",
       "alt": "مه و باران روی گذرگاه و چند شهروند ربات که هم‌زمان نزدیک می‌شوند؛ روبو و مَش ربات در صحنه هستند.",
-      "overlays": [
-        "fog",
-        "rain",
-        "crowd"
-      ],
+      "overlays": [],
       "minLevel": 2,
       "predict": {
         "question": "در باران و مه و شلوغی، برج کجا بیشتر ممکن است اشتباه کند؟",
@@ -1816,6 +1805,10 @@
     "assets/s2/event-child-ball.webp",
     "assets/s2/event-wheelchair.webp",
     "assets/s2/event-leaves.webp",
+    "assets/s2/event-heavy-rain.webp",
+    "assets/s2/event-fog-crowd.webp",
+    "assets/s2/event-rain-leaves.webp",
+    "assets/s2/event-rain-fog-crowd.webp",
     "assets/s2/scene-rain-alert.webp"
   ],
   "RESERVE": {

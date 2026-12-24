@@ -32,10 +32,10 @@
   const MASH_QUESTION_SIM = "فکر می‌کنی برج اینجا چه چیزی را دیده است؟";
 
   /* نسخه و شناسهٔ ساخت و کامیت کوتاه؛ مرجع نهایی version.json است و در boot از شبکه هم تازه می‌شود. */
-  const APP_VERSION = "0.3.3";
+  const APP_VERSION = "0.3.4";
   const APP_BUILD = "2026-12-24";
-  const APP_BUILD_ID = "20261224-04";
-  const APP_COMMIT = "6e807a5";
+  const APP_BUILD_ID = "20261224-05";
+  const APP_COMMIT = "0000000";
   window.ROBO_APP_VERSION = APP_VERSION;
   window.ROBO_APP_BUILD_ID = APP_BUILD_ID;
   window.ROBO_APP_COMMIT = APP_COMMIT;
@@ -700,7 +700,7 @@
       let detail;
       if (info.status === "complete") {
         detail = info.motionReviewed
-          ? "همهٔ انتخاب‌های درست این بخش انجام شد و انتخاب زیان‌باری هم نبود. حسگر حرکت هم با مقایسهٔ دو نشانه و آزمایش برگ و سایه کنترل شد و هشدار اشتباه نساخت؛ فقط هزینهٔ اضافه‌اش از بودجه و ذخیرهٔ نگهداری کم کرد."
+          ? "سه انتخاب لازم این بخش کامل شد و سنسور حرکت اضافه هم با مقایسهٔ دو نشانه و آزمایش برگ و سایه بازبینی شد و هشدار اشتباه نساخت؛ این سنسور اضافه فقط هزینهٔ بودجه و ذخیرهٔ نگهداری دارد."
           : "همهٔ انتخاب‌های درست این بخش انجام شد و انتخاب اشتباهی در آن نبود.";
       } else if (info.status === "partial") {
         detail = info.motionReviewed
@@ -1292,7 +1292,6 @@
             <text x="320" y="354">گذرگاه</text>
           </g>
         </svg>
-        <span class="map-weather" aria-hidden="true"><span class="map-rain"></span><span class="map-fog map-fog--a"></span><span class="map-fog map-fog--b"></span></span>
         ${marks.join("")}
         ${marks.length === 0 ? '<span class="map-empty" aria-hidden="true">هنوز چیزی روی نقشه گذاشته نشده است</span>' : ""}
       </div>
@@ -1501,19 +1500,6 @@
     </section>`;
   }
 
-  function simOverlayHTML(overlays) {
-    const list = overlays || [];
-    const rain = list.indexOf("rain") !== -1;
-    const fog = list.indexOf("fog") !== -1;
-    const crowd = list.indexOf("crowd") !== -1;
-    if (!rain && !fog && !crowd) return "";
-    return `<span class="sim-weather" aria-hidden="true">
-      ${rain ? '<span class="sim-rain"></span>' : ""}
-      ${fog ? '<span class="sim-fog sim-fog--a"></span><span class="sim-fog sim-fog--b"></span>' : ""}
-      ${crowd ? '<span class="sim-crowd"><i>🤖</i><i>🤖</i><i>🤖</i></span>' : ""}
-    </span>`;
-  }
-
   function renderSimulator() {
     const events = simEventsForLevel(state.level);
     const index = clamp(state.simIndex, 0, events.length - 1);
@@ -1540,7 +1526,6 @@
         <img class="media-img" data-media-img src="${esc(ev.img)}" alt="${esc(ev.alt)}" width="1600" height="900" fetchpriority="high" decoding="async" />
         ${mediaLoaderHTML()}
         ${mediaErrorHTML()}
-        ${simOverlayHTML(ev.overlays)}
         <figcaption>
           <span class="sim-chip"><span aria-hidden="true">${ev.icon}</span> ${esc(ev.title)}</span>
           <strong>${esc(ev.text)}</strong>
@@ -2067,12 +2052,22 @@
 
     if (step.type !== "final") {
       if (S2 && S2.final && typeof S2.final.renderStep === "function") {
+        const confirmed2 = Array.isArray(state.confirmed["2"]) ? state.confirmed["2"] : [];
+        const extraMotion = confirmed2.indexOf("s3-motion") !== -1;
+        const successNotes = {};
+        const successFixedNotes = {};
+        if (extraMotion) {
+          successNotes[2] = "سه انتخاب لازم این بخش کامل‌اند و سنسور حرکت اضافه هم با مقایسهٔ دو نشانه و آزمایش برگ و سایه بازبینی شد و هشدار اشتباه نساخت؛ سنسور حرکت اضافه فقط هزینهٔ بودجه و ذخیرهٔ نگهداری دارد.";
+          successFixedNotes[2] = "این عکس موفقیت وقتی دیده می‌شود که سه انتخاب لازم این بخش کامل باشند؛ سنسور حرکت اضافه با بازبینی کنترل شد و فقط هزینهٔ بودجه و ذخیره دارد.";
+        }
         return S2.final.renderStep({
           result,
           steps,
           index,
           consequenceCatalog: D.CONSEQUENCES,
           successCatalog: D.SUCCESS,
+          successNotes,
+          successFixedNotes,
           mashAvatar: ASSETS.mash,
           choiceProvider: (successId) => {
             const section = sectionById(successId);

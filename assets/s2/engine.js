@@ -11,7 +11,7 @@
   const KEYS = {
     products: "robo:s2:products:v1",
     progress: "robo:s2:progress:v1",
-    mediaCache: "robo-trial-media-v11",
+    mediaCache: "robo-trial-media-v12",
   };
   const REVIEW_SESSION_KEY = "robo:s2:review-mode";
 
@@ -413,14 +413,14 @@
           ${MEDIA_LOADER}
           ${MEDIA_ERROR}
         </figure>
-        <p class="lead lead--sm">${esc(meta.note || "")}</p>
+        <p class="lead lead--sm">${esc((opts.successNotes && opts.successNotes[step.successId]) || meta.note || "")}</p>
         <div class="success-box">
           <h3>${esc(opts.successChoicesTitle || "انتخاب‌های درست این بخش:")}</h3>
           <ul class="success-choice-list">${choicesHTML}</ul>
         </div>
         <div class="final-actions">
           <button type="button" class="btn btn--primary btn--block btn--lg" data-action="final-next">${esc(next)}</button>
-          <p class="fixed-note">${esc(opts.successNote || "این عکس موفقیت فقط وقتی دیده می‌شود که همهٔ انتخاب‌های درست این بخش انجام شده باشد و انتخاب اشتباهی در آن نباشد.")}</p>
+          <p class="fixed-note">${esc((opts.successFixedNotes && opts.successFixedNotes[step.successId]) || opts.successNote || "این عکس موفقیت فقط وقتی دیده می‌شود که همهٔ انتخاب‌های درست این بخش انجام شده باشد و انتخاب اشتباهی در آن نباشد.")}</p>
         </div>
       </section>`;
     }
