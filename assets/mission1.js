@@ -31,6 +31,48 @@
   };
   const MASH_QUESTION_SIM = "فکر می‌کنی برج اینجا چه چیزی را دیده است؟";
 
+  /* نسخه و شناسهٔ ساخت و کامیت کوتاه؛ مرجع نهایی version.json است و در boot از شبکه هم تازه می‌شود. */
+  const APP_VERSION = "0.3.3";
+  const APP_BUILD = "2026-12-24";
+  const APP_BUILD_ID = "20261224-04";
+  const APP_COMMIT = "0000000";
+  window.ROBO_APP_VERSION = APP_VERSION;
+  window.ROBO_APP_BUILD_ID = APP_BUILD_ID;
+  window.ROBO_APP_COMMIT = APP_COMMIT;
+  let networkVersion = null;
+
+  function appVersionText(v) {
+    const info = v || networkVersion || {};
+    const version = String(info.version || APP_VERSION);
+    const build = String(info.build || APP_BUILD);
+    const buildId = String(info.buildId || APP_BUILD_ID);
+    const commit = String(info.commit || APP_COMMIT).slice(0, 12);
+    return `نسخهٔ ${fa(version)} · ساخت ${fa(build)} · شناسهٔ ساخت ${fa(buildId)} · کامیت ${commit}`;
+  }
+
+  function updateVersionDisplays() {
+    document.querySelectorAll("[data-app-version]").forEach((el) => {
+      el.textContent = appVersionText();
+    });
+  }
+
+  function syncVersionFromNetwork() {
+    if (typeof fetch !== "function") return;
+    try {
+      fetch("version.json?ts=" + Date.now(), { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((v) => {
+          if (v && v.version) {
+            networkVersion = v;
+            updateVersionDisplays();
+          }
+        })
+        .catch(() => {});
+    } catch (error) {
+      /* بی‌صدا: نمایش ثابت نسخه کافی است */
+    }
+  }
+
   const appRoot = document.getElementById("app");
   const liveStatus = document.getElementById("liveStatus");
   let storageOk = true;
@@ -169,14 +211,32 @@
     return section.options.filter((opt) => set.has(opt.id)).map((opt) => opt.id);
   }
 
-  /* یک بخش فقط وقتی «کامل» است که همهٔ انتخاب‌های درستش انجام شده باشد و انتخاب اشتباهی در آن نباشد. */
+  /* حسگر حرکت اضافه فقط وقتی «بی‌ضرر» است که با مقایسهٔ دو نشانه (بخش ۳) و آزمایش برگ و سایه (بخش ۶) بازبینی شده باشد. */
+  function motionRescuedFrom(confirmed) {
+    const list = (sectionId) => {
+      const raw = confirmed && typeof confirmed === "object" ? confirmed[String(sectionId)] : null;
+      return Array.isArray(raw) ? raw : [];
+    };
+    return (
+      list(2).indexOf("s3-motion") !== -1 &&
+      list(3).indexOf("r4-compare-two") !== -1 &&
+      list(6).indexOf("t6-leaves-birds") !== -1
+    );
+  }
+
+  /* یک بخش فقط وقتی «کامل» است که همهٔ انتخاب‌های درستش انجام شده باشد و انتخاب زیان‌باری در آن نباشد.
+     حسگر حرکتِ بازبینی‌شده انتخاب زیان‌بار نیست؛ فقط هزینهٔ بودجه و ذخیرهٔ نگهداری دارد. */
   function computeSuccessSections(confirmed) {
     const out = [];
+    const rescuedMotion = motionRescuedFrom(confirmed);
     for (const section of D.SECTIONS) {
       const raw = confirmed && typeof confirmed === "object" ? confirmed[String(section.id)] : null;
       const set = new Set(Array.isArray(raw) ? raw : []);
       const allCorrect = section.options.filter((opt) => opt.correct).every((opt) => set.has(opt.id));
-      const noWrong = section.options.filter((opt) => !opt.correct).every((opt) => !set.has(opt.id));
+      const noWrong = section.options.filter((opt) => !opt.correct).every((opt) => {
+        if (!set.has(opt.id)) return true;
+        return section.id === 2 && opt.id === "s3-motion" && rescuedMotion;
+      });
       if (allCorrect && noWrong) out.push(section.id);
     }
     return out;
@@ -620,14 +680,17 @@
     const selected = new Set(Array.isArray(ids) ? ids : []);
     const correctSelected = section.options.filter((opt) => opt.correct && selected.has(opt.id)).length;
     const correctTotal = section.options.filter((opt) => opt.correct).length;
-    const wrongSelected = section.options.filter((opt) => !opt.correct && selected.has(opt.id)).length;
+    const motionReviewed = section.id === 2 && selected.has("s3-motion") && motionRescuedFrom(state.confirmed);
+    /* حسگر حرکتِ بازبینی‌شده انتخاب زیان‌بار شمرده نمی‌شود؛ هزینه‌اش فقط از بودجه و ذخیره کم می‌شود. */
+    const wrongSelected = section.options.filter((opt) => !opt.correct && selected.has(opt.id) && !(opt.id === "s3-motion" && motionReviewed)).length;
+    const unreviewedMotion = section.id === 2 && selected.has("s3-motion") && !motionReviewed;
     if (correctSelected === correctTotal && wrongSelected === 0) {
-      return { status: "complete", label: "کامل", correctSelected, correctTotal, wrongSelected };
+      return { status: "complete", label: "کامل", correctSelected, correctTotal, wrongSelected, motionReviewed, unreviewedMotion };
     }
     if (correctSelected > 0 && wrongSelected === 0) {
-      return { status: "partial", label: "نیمه‌کامل", correctSelected, correctTotal, wrongSelected };
+      return { status: "partial", label: "نیمه‌کامل", correctSelected, correctTotal, wrongSelected, motionReviewed, unreviewedMotion };
     }
-    return { status: "needs-fix", label: "نیازمند اصلاح", correctSelected, correctTotal, wrongSelected };
+    return { status: "needs-fix", label: "نیازمند اصلاح", correctSelected, correctTotal, wrongSelected, motionReviewed, unreviewedMotion };
   }
 
   function sectionReport() {
@@ -636,16 +699,19 @@
       const info = sectionStatus(section, ids);
       let detail;
       if (info.status === "complete") {
-        detail = "همهٔ انتخاب‌های درست این بخش انجام شد و انتخاب اشتباهی در آن نبود.";
+        detail = info.motionReviewed
+          ? "همهٔ انتخاب‌های درست این بخش انجام شد و انتخاب زیان‌باری هم نبود. حسگر حرکت هم با مقایسهٔ دو نشانه و آزمایش برگ و سایه کنترل شد و هشدار اشتباه نساخت؛ فقط هزینهٔ اضافه‌اش از بودجه و ذخیرهٔ نگهداری کم کرد."
+          : "همهٔ انتخاب‌های درست این بخش انجام شد و انتخاب اشتباهی در آن نبود.";
       } else if (info.status === "partial") {
-        detail = "بخشی از انتخاب‌های درست انجام شد؛ یک یا چند انتخاب درست این بخش جا افتاد.";
+        detail = info.motionReviewed
+          ? "بخشی از انتخاب‌های درست این بخش انجام شد؛ حسگر حرکت با مقایسهٔ دو نشانه و آزمایش برگ و سایه کنترل شد و هشدار اشتباه نساخت، اما جای سنسورهای ضروری این بخش را پر نمی‌کند."
+          : "بخشی از انتخاب‌های درست انجام شد؛ یک یا چند انتخاب درست این بخش جا افتاد.";
+      } else if (info.unreviewedMotion && info.wrongSelected === 1) {
+        detail = "حسگر حرکت بدون مقایسهٔ دو نشانه و آزمایش برگ و سایه رها شد؛ حرکت برگ، سایه و پرنده را با شهروند ربات اشتباه می‌گیرد و هشدار اشتباه می‌سازد.";
       } else if (info.wrongSelected > 0) {
         detail = "یک یا چند انتخاب اشتباه در این بخش بود؛ با بررسی پیامدها می‌توانی آن‌ها را اصلاح کنی.";
       } else {
         detail = "هنوز انتخاب درستی از این بخش ثبت نشده است؛ با راهنمای پایان می‌توانی از نو بسازی.";
-      }
-      if (section.id === 2 && motionRescued() && info.wrongSelected > 0 && selectedIdsOf(3).indexOf("r4-compare-two") !== -1 && selectedIdsOf(6).indexOf("t6-leaves-birds") !== -1) {
-        detail = "حسگر حرکت با مقایسهٔ دو نشانه و آزمایش برگ و سایه کنترل شد و هشدار اشتباه نساخت؛ با این حال بخشی از سنسورهای ضروری کامل نشد یا هزینهٔ اضافه از ذخیرهٔ نگهداری کم کرد.";
       }
       return Object.assign({ section }, info, { detail });
     });
@@ -656,10 +722,7 @@
   }
 
   function motionRescued() {
-    const sec2 = selectedIdsOf(2);
-    const sec3 = selectedIdsOf(3);
-    const sec6 = selectedIdsOf(6);
-    return sec2.indexOf("s3-motion") !== -1 && sec3.indexOf("r4-compare-two") !== -1 && sec6.indexOf("t6-leaves-birds") !== -1;
+    return motionRescuedFrom(state.confirmed);
   }
 
   function cityGrade(result, report = sectionReport()) {
@@ -680,24 +743,35 @@
     }));
     const completeCount = report.filter((row) => row.status === "complete").length;
     const mistakeCount = result && Array.isArray(result.mistakes) ? result.mistakes.length : 0;
+    const designMistakes = result && Array.isArray(result.mistakes)
+      ? result.mistakes.filter((mistake) => mistake.kind !== "maintenance")
+      : [];
+    /* همهٔ بخش‌ها کامل‌اند و تنها مشکل، کم‌آوردن ذخیرهٔ نگهداری است (مثلاً هزینهٔ اضافهٔ حسگر حرکتِ بازبینی‌شده). */
+    const maintenanceOnly = !!(result && result.reserveShort) && designMistakes.length === 0;
     /* درجهٔ میانی: وقتی بیشتر بخش‌ها (۵ بخش یا بیشتر) کامل شده‌اند، شهر نیمه‌روشن است؛
        مسیر پرخطا با بخش‌های کامل کمتر، شهر آشفته/خاموش می‌گیرد. شروع دوباره در هر دو لازم است. */
     const semi = completeCount >= 5;
     if (semi) {
       const errorKind = hasDanger
         ? "یک اشتباه مهم و خطرناک"
-        : mistakeCount === 1
-          ? "یک اشتباه کم‌خطر"
-          : "چند اشتباه";
-      const errorTail = hasDanger
-        ? "شهروند ربات در گذرگاه در خطر است یا شهر بی‌اعتماد شده است"
-        : "چند خطای طراحی هنوز در شهر دیده می‌شود";
+        : designMistakes.length === 0
+          ? "کم‌آوردن ذخیرهٔ نگهداری"
+          : mistakeCount === 1
+            ? "یک اشتباه کم‌خطر"
+            : "چند اشتباه";
+      const errorTail = maintenanceOnly
+        ? "برای تمیز کردن، تعمیر و آزمایش دوبارهٔ برج سکه و انرژی کافی کنار نمانده است"
+        : hasDanger
+          ? "شهروند ربات در گذرگاه در خطر است یا شهر بی‌اعتماد شده است"
+          : "چند خطای طراحی هنوز در شهر دیده می‌شود";
       return {
         grade: "semi",
         icon: "◐",
         label: "درجهٔ شهر: نیمه‌روشن / ناتمام",
         title: "شهر نیمه‌روشن و ناتمام ماند",
-        desc: `بیشتر بخش‌ها (${fa(completeCount)} بخش از ${fa(totalSectionsCount(report))}) کامل شدند، اما ${errorKind} در طراحی مانده است و ${errorTail}؛ شهر هنوز تاریک و ناتمام است و مأموریت باید از اول شروع شود. کارهای درستت در گزارش پایانی دیده شده‌اند.`,
+        desc: maintenanceOnly
+          ? `همهٔ بخش‌ها (${fa(completeCount)} بخش از ${fa(totalSectionsCount(report))}) درست کامل شدند، اما ذخیرهٔ نگهداری کمتر از هدف (دست‌کم ${fa(RESERVE.coins)} سکه و ${fa(RESERVE.energy)} واحد انرژی) ماند؛ برای تمیز کردن، تعمیر و آزمایش دوبارهٔ برج سکه و انرژی کافی کنار نماند و شهر هنوز روشن و بیدار نشده است. مأموریت باید از اول شروع شود؛ کارهای درستت در گزارش پایانی دیده شده‌اند.`
+          : `بیشتر بخش‌ها (${fa(completeCount)} بخش از ${fa(totalSectionsCount(report))}) کامل شدند، اما ${errorKind} در طراحی مانده است و ${errorTail}؛ شهر هنوز تاریک و ناتمام است و مأموریت باید از اول شروع شود. کارهای درستت در گزارش پایانی دیده شده‌اند.`,
         image: "assets/s2/scene-rain-alert.webp",
         alt: "شهر سازنده‌ها در شب و باران تاریک و ناتمام است؛ روبوی روشن و درخشان و مَش ربات در خیابان کنار برج خاموش ایستاده‌اند.",
       };
@@ -707,9 +781,11 @@
       icon: "⚠️",
       label: "درجهٔ شهر: آشفته / خاموش",
       title: "شهر آشفته و خاموش شد",
-      desc: hasDanger
-        ? "اشتباه خطرناک در طراحی مانده است؛ شهروند ربات در گذرگاه در خطر است یا شهر بی‌اعتماد و ناآرام شده است. این وضعیت برای شهر امن نیست و مأموریت باید از اول شروع شود."
-        : `چند اشتباه روی هم انباشته شده‌اند؛ فقط ${fa(completeCount)} بخش از ${fa(totalSectionsCount(report))} بخش کامل است و صف‌ها، هشدارهای اشتباه و سردرگمی شهروندان ربات دیده می‌شود. شهر خاموش و آشفته است و مأموریت باید از اول شروع شود.`,
+      desc: maintenanceOnly
+        ? `ذخیرهٔ نگهداری کمتر از هدف ماند و برای تمیز کردن، تعمیر و آزمایش دوبارهٔ برج سکه و انرژی کافی کنار نماند؛ شهر خاموش و ناتمام است و مأموریت باید از اول شروع شود.`
+        : hasDanger
+          ? "اشتباه خطرناک در طراحی مانده است؛ شهروند ربات در گذرگاه در خطر است یا شهر بی‌اعتماد و ناآرام شده است. این وضعیت برای شهر امن نیست و مأموریت باید از اول شروع شود."
+          : `چند اشتباه روی هم انباشته شده‌اند؛ فقط ${fa(completeCount)} بخش از ${fa(totalSectionsCount(report))} بخش کامل است و صف‌ها، هشدارهای اشتباه و سردرگمی شهروندان ربات دیده می‌شود. شهر خاموش و آشفته است و مأموریت باید از اول شروع شود.`,
       image: ASSETS.chaoticCity,
       alt: D.CONSEQUENCES[11].alt,
     };
@@ -1080,6 +1156,7 @@
       <details class="parent-note parent-note--separate">
         <summary>یادداشت برای والدین (بزرگسالان)</summary>
         <p>فرزند شما در این مأموریت با نقش سنسورها، تبدیل داده به تصمیم، خطای سامانه، حریم خصوصی، دسترس‌پذیری و تصمیم‌گیری در تردید آشنا می‌شود. او بدون بازخورد فوری فکر می‌کند، پیامد انتخاب‌ها را در پایان می‌بیند و یادگیری را در تمرین انتقال به کار می‌برد. تکرار تلاش بخشی از یادگیری است و تعداد تلاش‌ها رتبه‌بندی یا کم‌کردن نشان ندارد. همهٔ اهالی شهر ربات‌اند و همراه روبو، مَش ربات است.</p>
+        <p class="parent-note__version" data-app-version>${esc(appVersionText())}</p>
       </details>
     </aside>`;
   }
@@ -1952,7 +2029,14 @@
     </section>`;
   }
 
-  function chaosInfo(chaos) {
+  function chaosInfo(chaos, maintenanceOnly) {
+    if (maintenanceOnly) {
+      return {
+        icon: "🔧",
+        label: "ذخیرهٔ نگهداری کم ماند",
+        desc: "همهٔ بخش‌ها درست کامل شدند، اما ذخیرهٔ نگهداری (دست‌کم ۲ سکه و ۱ واحد انرژی) برای تمیز کردن، تعمیر و آزمایش دوبارهٔ برج کم آمد؛ برج کامل روشن نشد.",
+      };
+    }
     if (chaos === "danger") {
       return {
         icon: "⛔",
@@ -2007,15 +2091,20 @@
 
     const report = sectionReport();
     const grade = cityGrade(result, report);
-    const info = chaosInfo(result.chaos);
+    const designMistakes = result.mistakes.filter((mistake) => mistake.kind !== "maintenance");
+    const maintenanceOnly = !!result.reserveShort && designMistakes.length === 0;
+    const info = chaosInfo(result.chaos, maintenanceOnly);
     const counts = reportCountsText();
+    const nextStep = maintenanceOnly
+      ? "برای رسیدن به شهر روشن، این بار کمتر خرج کن تا دست‌کم ۲ سکه و ۱ واحد انرژی برای نگهداری بماند و بعد مأموریت را از اول شروع کن؛ در شروع دوباره انتخاب‌ها پاک و جای گزینه‌ها و متنشان کمی عوض می‌شود."
+      : "اشتباه‌های این تلاش را در بخش‌های زیر ببین و مأموریت را از اول شروع کن؛ در شروع دوباره انتخاب‌ها پاک و جای گزینه‌ها و متنشان کمی عوض می‌شود.";
     return `<section class="screen screen--outcome screen--chaos result-screen grade-${grade.grade}" aria-labelledby="outcomeTitle" data-city-grade="${grade.grade}">
       <p class="eyebrow">مرحلهٔ آخر · پایان این تلاش</p>
       <h2 id="outcomeTitle" data-autofocus>${esc(grade.title)}</h2>
       <section class="result-summary-card" aria-label="خلاصهٔ نتیجه">
         <p class="grade-pill grade-pill--${grade.grade}"><span aria-hidden="true">${grade.icon}</span> ${esc(grade.label)}</p>
         <p class="result-count"><b>نتیجهٔ بخش‌ها:</b> ${esc(counts)}</p>
-        <p class="result-next"><b>قدم بعد:</b> اشتباه‌های این تلاش را در بخش‌های زیر ببین و مأموریت را از اول شروع کن؛ در شروع دوباره انتخاب‌ها پاک و جای گزینه‌ها و متنشان کمی عوض می‌شود.</p>
+        <p class="result-next"><b>قدم بعد:</b> ${esc(nextStep)}</p>
         <p class="result-budget-brief">برای نگهداری باقی مانده: ${fa(result.coinsLeft)} سکه از ${fa(TOTAL_COINS)} و ${fa(result.energyLeft)} انرژی از ${fa(TOTAL_ENERGY)}. ذخیرهٔ هدف: دست‌کم ${fa(RESERVE.coins)} سکه و ${fa(RESERVE.energy)} انرژی.</p>
         ${resultListenHTML()}
         <div class="final-actions final-actions--top">
@@ -2250,9 +2339,10 @@
       for (const opt of section.options) {
         const isSelected = selected.has(opt.id);
         if (isSelected && !opt.correct) {
-          anyWrongSelected = true;
-          /* اگر حسگر حرکت با مقایسهٔ دو نشانه و آزمایش برگ/سایه کنترل شده باشد، هشدار اشتباه به تنهایی به او نسبت داده نمی‌شود. */
+          /* حسگر حرکت با مقایسهٔ دو نشانه و آزمایش برگ/سایه بازبینی شده باشد، انتخاب زیان‌بار نیست:
+             نه خطای هشدار اشتباه به او نسبت داده می‌شود و نه بخش را ناتمام می‌کند؛ فقط هزینهٔ بودجه و ذخیره دارد. */
           if (opt.id === "s3-motion" && rescuedMotion) continue;
+          anyWrongSelected = true;
           mistakes.push(buildMistake("wrong", section.id, opt.id, opt.consequence, optionText(opt), outcomeText(opt)));
         } else if (!opt.correct && !isSelected) {
           continue;
@@ -2700,6 +2790,8 @@
     document.addEventListener("keydown", handleKeydown);
     window.addEventListener("online", handleOnlineChange);
     window.addEventListener("offline", handleOnlineChange);
+    updateVersionDisplays();
+    syncVersionFromNetwork();
     updateChrome();
     render({ focus: false, scroll: false });
     registerServiceWorker();

@@ -489,6 +489,29 @@ ol {
   object-position: 50% 18%;
 }
 
+/* آواتار مَش ربات: برش بلندتر و کمی بازتر تا آنتن و پیچ، گوشی‌های مکانیکی، مفصل‌ها و صفحهٔ فلزی سینه در اندازهٔ کوچک هم دیده شود.
+   خودِ تصویر مرجع mash-robot.webp دست‌نخورده است؛ فقط قاب نمایش تغییر می‌کند. */
+.avatar.avatar--mash {
+  width: 58px;
+  height: 72px;
+  border-radius: 15px;
+  object-fit: cover;
+  object-position: 50% 32%;
+  border-color: rgba(244, 156, 142, 0.6);
+  background: #1b1230;
+}
+
+.partner-chip .avatar.avatar--mash {
+  width: 46px;
+  height: 58px;
+}
+
+.avatar.avatar--mash.avatar--lg {
+  width: 72px;
+  height: 88px;
+  border-radius: 20px;
+}
+
 .avatar--lg {
   width: 68px;
   height: 68px;
@@ -3267,6 +3290,16 @@ ol {
 .parent-note--separate p {
   color: var(--muted-2);
   font-size: 0.8rem;
+}
+
+.parent-note--separate .parent-note__version {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.12);
+  color: var(--gold-soft, #ffe2a6);
+  font-size: 0.76rem;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
 }
 
 .sim-compare-row {

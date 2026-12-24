@@ -6,11 +6,43 @@
 (function () {
   "use strict";
 
-  const APP_VERSION = "0.3.2";
+  const APP_VERSION = "0.3.3";
   const APP_BUILD = "2026-12-24";
-  const APP_BUILD_ID = "20261224-03";
+  const APP_BUILD_ID = "20261224-04";
+  const APP_COMMIT = "0000000";
   window.ROBO_APP_VERSION = APP_VERSION;
   window.ROBO_APP_BUILD_ID = APP_BUILD_ID;
+  window.ROBO_APP_COMMIT = APP_COMMIT;
+  let networkVersion = null;
+  function appVersionText(v) {
+    const info = v || networkVersion || {};
+    const version = String(info.version || APP_VERSION);
+    const build = String(info.build || APP_BUILD);
+    const buildId = String(info.buildId || APP_BUILD_ID);
+    const commit = String(info.commit || APP_COMMIT).slice(0, 12);
+    return `نسخهٔ ${toFa(version)} · ساخت ${toFa(build)} · شناسهٔ ساخت ${toFa(buildId)} · کامیت ${commit}`;
+  }
+  function updateVersionDisplays() {
+    document.querySelectorAll("[data-app-version]").forEach((el) => {
+      el.textContent = appVersionText();
+    });
+  }
+  function syncVersionFromNetwork() {
+    if (typeof fetch !== "function") return;
+    try {
+      fetch("version.json?ts=" + Date.now(), { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((v) => {
+          if (v && v.version) {
+            networkVersion = v;
+            updateVersionDisplays();
+          }
+        })
+        .catch(() => {});
+    } catch (error) {
+      /* بی‌صدا: نمایش ثابت نسخه کافی است */
+    }
+  }
   const BOOK_URLS = ["data/episode-01.json", "data/episode-02.json","data/episode-03.json", "data/episode-04.json","data/episode-05.json","data/episode-06.json", "data/episode-07.json", "data/episode-08.json", "data/episode-09.json", "data/episode-10.json", "data/episode-11.json", "data/episode-12.json", "data/episode-13.json", "data/episode-14.json", "data/episode-15.json", "data/episode-16.json", "data/episode-17.json", "data/episode-18.json", "data/episode-19.json", "data/episode-20.json"];
   const CONTENT_CACHE = "robo-content-v45";
   const KEYS = {
@@ -1707,12 +1739,8 @@
         ${seasonPathHTML(episodes, total)}`;
   }
 
-  function appVersionText() {
-    return `نسخهٔ ${toFa(APP_VERSION)} · ساخت ${toFa(APP_BUILD)} · شناسهٔ ساخت ${toFa(APP_BUILD_ID)}`;
-  }
-
   function appVersionHTML() {
-    return `<p class="app-version">${esc(appVersionText())}</p>`;
+    return `<p class="app-version" data-app-version>${esc(appVersionText())}</p>`;
   }
 
   function aboutHTML() {
@@ -2859,7 +2887,7 @@
               <button class="btn btn--danger" type="button" data-exit-app>${ICONS.exit} خروج از برنامه</button>
             </div>
             <div class="version-line">
-              <span>${esc(appVersionText())}</span>
+              <span data-app-version>${esc(appVersionText())}</span>
               <span>ماجراجویی‌های روبو • ${toFa(total)} قسمت</span>
             </div>
           </section>
@@ -3531,6 +3559,8 @@
     bindEvents();
     ensureDailyTimerTicker();
     updateOfflineUI();
+    updateVersionDisplays();
+    syncVersionFromNetwork();
     registerServiceWorker();
     try {
       await loadData();

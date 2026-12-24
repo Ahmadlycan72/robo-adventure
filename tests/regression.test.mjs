@@ -228,7 +228,20 @@ test("mission 1 logic keeps hidden answers, stepwise hints, fair motion rescue, 
   assert.match(mission, /function sectionGuideHTML/);
   assert.match(mission, /const directAllowed = state\.failedAttempts >= 2/);
   assert.match(mission, /function motionRescued/);
-  assert.match(mission, /opt\.id === "s3-motion" && rescuedMotion/);
+  assert.match(mission, /function motionRescuedFrom/);
+  assert.match(mission, /const motionReviewed = section\.id === 2 && selected\.has\("s3-motion"\) && motionRescuedFrom\(state\.confirmed\)/);
+  assert.match(mission, /section\.id === 2 && opt\.id === "s3-motion" && rescuedMotion/);
+  assert.ok(
+    mission.indexOf('if (opt.id === "s3-motion" && rescuedMotion) continue;') > -1 &&
+      mission.indexOf('if (opt.id === "s3-motion" && rescuedMotion) continue;') <
+        mission.indexOf("anyWrongSelected = true;", mission.indexOf("function evaluateRun")),
+    "reviewed motion must be skipped before anyWrongSelected is set"
+  );
+  assert.match(mission, /info\.unreviewedMotion/);
+  assert.match(mission, /const maintenanceOnly = !!/);
+  assert.match(mission, /ذخیرهٔ نگهداری کم ماند/);
+  assert.match(mission, /if \(motionUnreviewed\) return alarm/);
+  assert.match(mission, /if \(setup\.motionReviewed\) return safe/);
   assert.match(mission, /const success = allCorrectSelected && !anyWrongSelected && !reserveShort && mistakes\.length === 0/);
   assert.match(mission, /const reserveShort = reserveBelow\(coinsLeft, energyLeft\)/);
   assert.match(mission, /label: "کامل"/);
@@ -275,11 +288,24 @@ test("mission 1 logic keeps hidden answers, stepwise hints, fair motion rescue, 
   assert.match(mission, /resultListenHTML/);
   assert.match(mission, /result-section/);
   assert.match(mission, /parent-area/);
-  assert.match(app, /APP_VERSION = "0\.3\.2"/);
+  assert.match(app, /APP_VERSION = "0\.3\.3"/);
   assert.match(app, /APP_BUILD = "2026-12-24"/);
-  assert.match(app, /APP_BUILD_ID = "20261224-03"/);
-  assert.match(read("version.json"), /"version": "0\.3\.2"/);
-  assert.match(read("version.json"), /"buildId": "20261224-03"/);
+  assert.match(app, /APP_BUILD_ID = "20261224-04"/);
+  const versionInfo = JSON.parse(read("version.json"));
+  assert.equal(versionInfo.version, "0.3.3");
+  assert.equal(versionInfo.buildId, "20261224-04");
+  assert.equal(versionInfo.build, "2026-12-24");
+  assert.match(versionInfo.commit, /^[0-9a-f]{7,40}$/);
+  const shortCommit = versionInfo.commit.slice(0, 7);
+  assert.match(app, new RegExp(`APP_COMMIT = "${shortCommit}"`));
+  assert.match(app, /window\.ROBO_APP_COMMIT/);
+  assert.match(app, /کامیت \$\{commit\}/);
+  assert.match(app, /data-app-version/);
+  assert.match(mission, new RegExp(`APP_COMMIT = "${shortCommit}"`));
+  assert.match(mission, /window\.ROBO_APP_COMMIT = APP_COMMIT/);
+  assert.match(mission, /function syncVersionFromNetwork/);
+  assert.match(mission, /parent-note__version/);
+  assert.match(mission, /کامیت \$\{commit\}/);
   assert.match(read("index.html"), /fetch\("version\.json\?ts="/);
   assert.match(mission, /result-summary-card/);
   assert.match(mission, /<summary>شهر چه شد و چرا؟<\/summary>/);
@@ -291,10 +317,22 @@ test("mission 1 logic keeps hidden answers, stepwise hints, fair motion rescue, 
   assert.match(app, /حالت بررسی \/ مهمان/);
   assert.match(mission, /index\.html\?review=0#\/season\/2/);
   assert.match(mission, /بازگشت به پیشرفت واقعی/);
-  assert.match(read("mission1.html"), /نسخهٔ ۰\.۳\.۲ · ساخت ۲۰۲۶-۱۲-۲۴ · شناسهٔ ساخت ۲۰۲۶۱۲۲۴-۰۳/);
+  assert.match(read("mission1.html"), new RegExp(`نسخهٔ ۰\\.۳\\.۳ · ساخت ۲۰۲۶-۱۲-۲۴ · شناسهٔ ساخت ۲۰۲۶۱۲۲۴-۰۴ · کامیت ${shortCommit}`));
+  assert.match(read("mission1.html"), /data-app-version/);
   assert.match(read("mission1.html"), /fetch\("version\.json\?ts="/);
-  assert.match(read("sw.js"), /robo-trial-shell-v10/);
+  assert.match(read("sw.js"), /robo-trial-shell-v11/);
+  assert.match(read("sw.js"), /robo-trial-content-v11/);
+  assert.match(read("sw.js"), /robo-trial-media-v11/);
+  assert.match(read("sw.js"), /version: "0\.3\.3"/);
+  assert.match(read("sw.js"), /buildId: "20261224-04"/);
+  assert.match(read("sw.js"), new RegExp(`commit: "${shortCommit}"`));
   assert.match(read("sw.js"), /cache\.match\(request\)/);
+  assert.match(read("sw.js"), /\.\/assets\/app\.js\?v=67/);
+  assert.match(read("sw.js"), /\.\/assets\/mission1\.js\?v=11/);
+  assert.match(read("sw.js"), /\.\/assets\/mission1\.css\?v=11/);
+  assert.match(read("sw.js"), /\.\/assets\/s2\/engine\.js\?v=7/);
+  assert.match(read("assets/s2/engine.js"), /mediaCache: "robo-trial-media-v11"/);
+  assert.match(read("assets/mission1.css"), /\.avatar\.avatar--mash\s*\{[^}]*height: 72px/);
   const engineText = read("assets/s2/engine.js");
   assert.match(engineText, /return complete >= 5 \? "دیدن شهر نیمه‌روشن و ناتمام" : "دیدن شهر آشفته و خاموش"/);
   assert.match(engineText, /return "دیدن شهر روشن و بیدار"/);

@@ -1,6 +1,7 @@
 {
-  "version": "0.3.2",
-  "buildId": "20261224-03",
+  "version": "0.3.3",
+  "buildId": "20261224-04",
   "build": "2026-12-24",
+  "commit": "0000000",
   "app": "robo-adventure"
 }
