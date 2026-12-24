@@ -154,7 +154,7 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname === "/version.json" || url.pathname.endsWith("/version.json")) {
     event.respondWith(
       fetch(new Request(request.url, { cache: "no-store" })).catch(function () {
-        return new Response(JSON.stringify({ version: "0.3.3", buildId: "20261224-04", build: "2026-12-24", commit: "0000000", app: "robo-adventure" }), {
+        return new Response(JSON.stringify({ version: "0.3.3", buildId: "20261224-04", build: "2026-12-24", commit: "6e807a5", app: "robo-adventure" }), {
           status: 200,
           headers: { "Content-Type": "application/json; charset=utf-8" },
         });
